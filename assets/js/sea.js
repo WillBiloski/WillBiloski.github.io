@@ -114,6 +114,8 @@ export function makeSea() {
     uSkyTop: { value: new Color('#6f9ba6') },
     uSun: { value: new Vector3(-0.42, 0.16, -0.89).normalize() },
     uBoatX: { value: 2.6 },
+    uMirror: { value: null },
+    uMirrorOn: { value: 0 },
   };
   const material = new ShaderMaterial({
     uniforms,
@@ -127,7 +129,8 @@ export function makeSea() {
       varying vec2 vNdc;
       uniform mat4 uInvPV, uPV;
       uniform vec3 uFwd, uSkyLow, uSkyMid, uSkyTop, uSun;
-      uniform float uBoatX;
+      uniform float uBoatX, uMirrorOn;
+      uniform sampler2D uMirror;
 
       vec3 sky(vec3 rd) {
         float h = max(rd.y, 0.0);
@@ -147,6 +150,19 @@ export function makeSea() {
         return vnoise(p * 1.3 + vec2(t * 0.35, t * 0.2)) * 0.6
              + vnoise(p * 3.1 - vec2(t * 0.4, t * 0.55)) * 0.28
              + vnoise(p * 7.0 + vec2(-t * 0.9, t * 0.6)) * 0.12;
+      }
+
+      // The boat's reflection at a point on the surface, bent by the ripples. Alpha says how much of it is there.
+      vec4 mirrored(vec3 hit, vec3 rd, vec3 n) {
+        vec3 r = reflect(rd, normalize(mix(vec3(0.0, 1.0, 0.0), n, 0.28)));
+        // At this low angle a ripple could aim the ray underwater, so it only ever stretches or squeezes.
+        r.y = -rd.y * exp(clamp(-r.y / rd.y - 1.0, -1.4, 1.4) * 0.45);
+        // Follow the bent ray to where the boat is, then look that spot up in the mirrored picture.
+        vec3 q = hit + r * max((hit.z - 0.2) / max(-r.z, 0.05), 0.0);
+        vec4 c = uPV * vec4(q.x, -q.y, q.z, 1.0);
+        vec2 uv = c.xy / c.w * vec2(0.5, -0.5) + 0.5;
+        vec2 edge = smoothstep(0.0, 0.02, uv) * smoothstep(1.0, 0.98, uv);
+        return texture(uMirror, uv) * edge.x * edge.y * uMirrorOn;
       }
 
       void writeDepth(vec3 p) {
@@ -175,7 +191,9 @@ export function makeSea() {
             vec3 r = reflect(rd, n); r.y = abs(r.y);
             float fres = 0.04 + 0.96 * pow(1.0 - max(dot(-rd, n), 0.0), 5.0);
             vec3 body = mix(uWater[1] * 0.62, uWater[0] * 0.9, h0);
-            vec3 surf = mix(body, sky(r) * 0.92, clamp(fres, 0.0, 0.85));
+            vec3 above = sky(r) * 0.92;
+            if (uMirrorOn > 0.0) { vec4 m = mirrored(hit, rd, n); above = above * (1.0 - m.a) + m.rgb; }
+            vec3 surf = mix(body, above, clamp(fres, 0.0, 0.85));
             surf += vec3(1.0, 0.8, 0.55) * pow(max(dot(r, uSun), 0.0), 220.0) * 1.6;
             // Shade under the hull, so the boat sits in the water.
             vec2 b = (hit.xz - vec2(uBoatX, -0.6)) / vec2(3.6, 1.5);

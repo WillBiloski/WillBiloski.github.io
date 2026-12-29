@@ -3,6 +3,7 @@ import {
   WebGLRenderer, Scene, PerspectiveCamera, Group, Mesh, BufferGeometry, Float32BufferAttribute, DynamicDrawUsage, Color, Vector3,
   SphereGeometry, PlaneGeometry, CylinderGeometry, MeshBasicMaterial, MeshStandardMaterial, ShaderMaterial, PMREMGenerator,
   DirectionalLight, HemisphereLight, SpotLight, NeutralToneMapping, SRGBColorSpace, PCFShadowMap, BackSide, DoubleSide, AdditiveBlending,
+  WebGLRenderTarget, HalfFloatType,
 } from '../vendor/vendor.js';
 import { makeSea, shared, wet } from './sea.js';
 import { makeDiver, makeBoat, makeSeabed, POSES, applyPose } from './models.js';
@@ -107,6 +108,14 @@ export function createScene(canvas, { small, still }) {
   const hose = new Mesh(hoseGeo, wet(new MeshStandardMaterial({ color: '#cf4a2c', roughness: 0.55, side: DoubleSide })));
   hose.frustumCulled = false; hose.castShadow = hose.receiveShadow = true; scene.add(hose);
 
+  // The boat, diver and hose are drawn a second time for the water to reflect. They and the lights share a layer of their own.
+  const mirror = { target: small ? null : new WebGLRenderTarget(2, 2, { type: HalfFloatType }), cam: new PerspectiveCamera(), layer: 1 };
+  mirror.cam.layers.set(mirror.layer);
+  for (const g of [boat.group, diver.group, hose, sun, back, hemi, lampLight]) g.traverse((o) => o.layers.enable(mirror.layer));
+  if (mirror.target) sea.material.uniforms.uMirror.value = mirror.target.texture;
+  // What to give up on slow machines, in order: 1 the reflection, 2 the shadows.
+  let cuts = small ? 1 : 0;
+
   const passers = new Passersby(scene, small);
   const school = new SpellingSchool(scene, small);
   const giants = new Giants(scene);
@@ -156,6 +165,7 @@ export function createScene(canvas, { small, still }) {
     Object.assign(L, layout);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, small ? 1.6 : 1.75) * (layout.quality || 1));
     renderer.setSize(L.W, L.H, false);
+    mirror.target?.setSize(Math.ceil(L.W * renderer.getPixelRatio() / 2), Math.ceil(L.H * renderer.getPixelRatio() / 2));
     camera.aspect = L.W / L.H;
     const end = camAt(L.max / L.H), v = 2 * TAN * end.z;
     ctx.floorY = end.y - v * (L.wide ? 0.33 : 0.37);
@@ -189,6 +199,20 @@ export function createScene(canvas, { small, still }) {
     }
     Object.assign(cam, { left: l - 0.15, right: r + 0.15, bottom: b - 0.15, top: t + 0.15, near: n - 0.4, far: f + 0.4 });
     cam.updateProjectionMatrix();
+  }
+
+  // Draws the reflection with the main camera flipped to the far side of the surface, leaving out anything below the waterline.
+  function drawMirror() {
+    const y = camera.position.y, m = mirror.cam, e = m.projectionMatrix.copy(camera.projectionMatrix).elements;
+    m.position.set(0, -y, camera.position.z);
+    e[9] = -e[9]; // the lens shift flips too
+    // Tilt the near plane until it lies along the surface.
+    const w = 0.004 - y, k = 2 / ((1 + e[9]) / e[5] + (w * (1 + e[10])) / e[14]);
+    e[2] = 0; e[6] = k; e[10] = 1; e[14] = k * w;
+    m.projectionMatrixInverse.copy(m.projectionMatrix).invert();
+    renderer.setClearColor(0, 0); renderer.setRenderTarget(mirror.target);
+    renderer.render(scene, m);
+    renderer.setRenderTarget(null); renderer.setClearColor(0, 1);
   }
 
   const pA = new Vector3(), pB = new Vector3(), tmp = new Vector3(), T = new Vector3(), S = new Vector3(), U = new Vector3(), Z = new Vector3(0, 0, 1);
@@ -371,11 +395,15 @@ export function createScene(canvas, { small, still }) {
     drawHose();
     // Shadows fade out before the boat leaves the frame, then stop updating.
     const boatShade = smooth(-ctx.visH * 0.7, -ctx.visH * 0.2, cam.y), lampShade = seabed.visible ? lamp : 0;
-    sun.shadow.intensity = boatShade; sun.shadow.needsUpdate = boatShade > 0;
-    lampLight.shadow.intensity = lampShade; lampLight.shadow.needsUpdate = lampShade > 0;
+    sun.shadow.intensity = boatShade; sun.shadow.needsUpdate = boatShade > 0 && cuts < 2;
+    lampLight.shadow.intensity = lampShade; lampLight.shadow.needsUpdate = lampShade > 0 && cuts < 2;
     if (inWater && !still) { diver.joints.head.getWorldPosition(tmp); bubbles.breathe(dt, tmp.x - 0.15, tmp.y + 0.15, tmp.z + 0.12, Math.max(0, d.vy)); }
     Object.assign(ctx.school, input.school);
     passers.update(dt, time, ctx); school.spell(input.word); school.update(dt, time, ctx); giants.update(dt, time, ctx); bubbles.update(dt, time, ctx); splash.update(dt);
+    // The top of the surface is out of sight once the camera goes under.
+    const shine = cuts < 1 && boat.group.visible ? smooth(0.04, 0.3, cam.y) : 0;
+    sea.material.uniforms.uMirrorOn.value = shine;
+    if (shine > 0) drawMirror();
     renderer.render(scene, camera);
     return { depth: Math.max(0, -d.y), fraction: clamp(cam.y / ctx.floorY), top: clamp((cam.y + shared.uGlass.value * TAN * 0.93) / ctx.floorY), cam, landed: land > 0.98 };
   }
@@ -386,5 +414,12 @@ export function createScene(canvas, { small, still }) {
     if (v) { splash.points.visible = false; bubbles.clear(); }
   }
 
-  return { resize, aim, update, setStill, renderer, ctx };
+  // Gives up the next extra on a slow machine. Returns false when there is nothing left to drop.
+  function trim() {
+    if (cuts === 2) return false;
+    if (++cuts === 2) scene.traverse((o) => { if (o.isMesh) o.receiveShadow = false; });
+    return true;
+  }
+
+  return { resize, aim, update, setStill, trim, renderer, ctx };
 }
