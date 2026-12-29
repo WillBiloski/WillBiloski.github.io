@@ -91,10 +91,12 @@ main { position: relative; overflow-x: clip; transition: opacity 0.22s; }
 .bar a { text-decoration: none; padding: 0.76rem 0; }
 .bar nav { display: flex; gap: clamp(1.1rem, 2.4vw, 2.2rem); margin-inline: auto; }
 .bar nav a { position: relative; }
-.bar nav a::after { content: ''; position: absolute; inset: auto 0 0.5rem; height: 2px; background: currentColor; transform: scaleX(0); transform-origin: 0 50%; transition: transform 0.25s; }
+.bar nav a::after { content: ''; position: absolute; inset: auto 0 0.5rem; height: 2px; background: currentColor; opacity: 0; transition: opacity 0.2s; }
 /* Short words still get a full-size tap area. */
 .bar nav a::before { content: ''; position: absolute; inset: 0 -0.29rem; }
-.bar nav a:hover::after, .bar nav a[aria-current]::after { transform: none; }
+.bar nav a[aria-current]::after { opacity: 1; }
+/* Touch screens keep a tapped link "hovered", which would leave two tabs underlined. */
+@media (hover: hover) { .bar nav a:hover::after { opacity: 1; } }
 .home, .aside { flex: 1; }
 .aside { display: flex; justify-content: flex-end; align-items: center; gap: 1.25rem; }
 .home { font-stretch: 125%; font-weight: 800; }
