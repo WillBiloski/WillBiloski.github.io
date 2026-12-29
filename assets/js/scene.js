@@ -7,7 +7,8 @@ import {
 } from '../vendor/vendor.js';
 import { makeSea, shared, wet } from './sea.js';
 import { makeIsland } from './island.js';
-import { makeDiver, makeBoat, makeSeabed, POSES, applyPose } from './models.js';
+import { makeDiver, makeSeabed, POSES, applyPose } from './models.js';
+import { makeBoat } from './boat.js';
 import { Passersby, SpellingSchool, Giants, Bubbles, Silt, makePlankton } from './life.js';
 import { Splash } from './splash.js';
 import { Pointer } from './swim.js';
@@ -23,6 +24,8 @@ const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a)); return t * t *
 const JUMP = { crouch: 0.05, spring: 0.17, water: 0.6, settle: 1.35, cam: 1.15 };
 // Height of the diver's hips above the soles of his boots.
 const HIPS = 1.005;
+// How far back he stands on the deck.
+const DECK = -0.48;
 
 function studio(renderer) {
   const s = new Scene();
@@ -52,7 +55,7 @@ export function createScene(canvas, { small, still }) {
   const camera = new PerspectiveCamera(FOV, 1, 0.5, 120);
 
   const sea = makeSea(); scene.add(sea);
-  const boat = makeBoat(); scene.add(boat.group);
+  const boat = makeBoat(small); scene.add(boat.group);
   const diver = makeDiver(small); scene.add(diver.group);
   const seabed = makeSeabed(0, small); scene.add(seabed);
   const island = makeIsland(small); scene.add(island);
@@ -98,8 +101,8 @@ export function createScene(canvas, { small, still }) {
   }));
   beam.position.set(0, 0.03, 0.08); diver.lamp.add(beam);
 
-  /* air hose: a tube rebuilt every frame between the helmet and the boat */
-  const HN = 64, HR = 7;
+  /* air hose: a tube rebuilt every frame between the helmet and the pump. Its last few rings lie over the stern. */
+  const HN = 72, HR = 7, HB = 12;
   const hoseGeo = new BufferGeometry();
   const hp = new Float32BufferAttribute(new Float32Array(HN * HR * 3), 3).setUsage(DynamicDrawUsage);
   const hn = new Float32BufferAttribute(new Float32Array(HN * HR * 3), 3).setUsage(DynamicDrawUsage);
@@ -180,32 +183,33 @@ export function createScene(canvas, { small, still }) {
     seabed.userData.place(L.wide ? 0.3 : -0.5, 0.07, L.wide ? 1.15 : 0.7);
     // In the gap between the buttons and the diver, or at the left edge on a phone.
     island.position.set(L.wide ? -7.6 : -10.8, 0, -80);
-    const s = L.wide ? 1 : 0.6;
+    const s = L.wide ? 0.93 : 0.565;
     boat.group.scale.setScalar(s);
-    boat.group.position.set(L.wide ? Math.min(2.7, 7.7 * camera.aspect * 0.24) : 0.68, 0, -0.6);
-    sea.material.uniforms.uBoatX.value = boat.group.position.x;
+    boat.group.position.set(L.wide ? Math.min(2.7, 7.7 * camera.aspect * 0.24) : 0.6, 0, L.wide ? -0.6 : -0.52);
+    sea.material.uniforms.uBoat.value.set(boat.group.position.x, boat.group.position.z, s);
     bubbles.uPx.value = (L.H * renderer.getPixelRatio()) / (2 * TAN);
     school.plan(layout.words, layout.box);
   }
 
-  // Points the sun's shadows have to cover: the hull and keel, the sails, and the arc of the jump.
-  const REACH = [];
-  for (const x of [-3.3, 3.3]) for (const z of [-1.1, 1.1]) REACH.push([x, 1.3, z], [x * 0.9, -1.4, z * 0.4]);
-  REACH.push([0.7, 7.05, 0], [0.9, 6.05, 0], [-2.2, 1.7, 0.4], [-2.9, 2.8, 0.6], [-3.9, 4.1, 0.7], [-4.9, 2.4, 1.2], [-4.9, -1.2, 1.2]);
+  // Points the sun's shadows have to cover. On the boat: rails, bow and anchor, ladder, keel, boom, and mast.
+  const REACH = [[-3.3, 1.26, -0.6], [-3.3, -0.58, -0.6], [-3.3, 0.8, 0.62], [-1, 1.25, -1.08], [-1, 1.25, 1.08], [1.2, 1.3, 1], [3.75, 0.8, 0.14], [3.6, 1.58, 0], [-0.9, -1.42, 0.1], [0.6, -1.42, 0.1], [-3, -0.92, 0], [-1.8, 1.72, 0.6], [0.66, 6.12, 0], [2.2, 3.4, 0.6]];
+  // On the diver, whose size and jump don't follow the boat's: how far along the jump, room to the side, height, and depth from where he stands.
+  const ARC = [[0, 0.4, 3, -0.4], [0, 0.4, 3, 0.4], [0.4, -0.75, 3.7, 0.7], [0.4, -0.4, 3.7, -0.1], [1, -0.6, 2.3, 1.1], [1, -0.6, -1.2, 1.1]];
   const axX = new Vector3(), axY = new Vector3(), UP = new Vector3(0, 1, 0), mid = new Vector3();
   function aimSun(dir) {
-    const g = boat.group, far = 14, cam = sun.shadow.camera, s = g.scale.x;
+    const g = boat.group, far = 14, cam = sun.shadow.camera, s = g.scale.x, leap = L.wide ? 1.5 : 0.7;
     mid.set(g.position.x, 2.2 * s, g.position.z);
     sun.target.position.copy(mid); sun.position.copy(mid).addScaledVector(dir, far);
     // Fit the shadow camera tightly, seen from the sun.
     axX.crossVectors(UP, dir).normalize(); axY.crossVectors(dir, axX);
     let l = 1e3, r = -1e3, b = 1e3, t = -1e3, n = 1e3, f = -1e3;
-    for (const [x, y, z] of REACH) {
-      tmp.set(x * s, (y - 2.2) * s, z * s);
+    const fit = () => {
       const u = tmp.dot(axX), v = tmp.dot(axY), w = far - tmp.dot(dir);
       l = Math.min(l, u); r = Math.max(r, u); b = Math.min(b, v); t = Math.max(t, v); n = Math.min(n, w); f = Math.max(f, w);
-    }
-    Object.assign(cam, { left: l - 0.15, right: r + 0.15, bottom: b - 0.15, top: t + 0.15, near: n - 0.4, far: f + 0.4 });
+    };
+    for (const [x, y, z] of REACH) { tmp.set(x * s, (y - 2.2) * s, z * s); fit(); }
+    for (const [k, x, y, z] of ARC) { tmp.set(-2.93 * s - leap * k + x, y - mid.y, DECK - g.position.z + z); fit(); }
+    Object.assign(cam, { left: l - 0.22, right: r + 0.22, bottom: b - 0.22, top: t + 0.22, near: n - 0.4, far: f + 0.4 });
     cam.updateProjectionMatrix();
   }
 
@@ -224,26 +228,37 @@ export function createScene(canvas, { small, still }) {
   }
 
   const pA = new Vector3(), pB = new Vector3(), tmp = new Vector3(), T = new Vector3(), S = new Vector3(), U = new Vector3(), Z = new Vector3(0, 0, 1);
-  const line = Array.from({ length: HN }, () => new Vector3());
+  const line = Array.from({ length: HN }, () => new Vector3()), over = [0, 1, 2].map(() => new Vector3());
+  // Where it crosses the stern, on the boat.
+  const STERN = [[-3.29, 0.55, 0.06], [-3.31, 1.02, 0.07], [-2.95, 0.72, 0.1]];
 
   function drawHose() {
     diver.hoseEnd.getWorldPosition(pA); boat.hosePort.getWorldPosition(pB);
-    const total = pB.y - pA.y;
+    // With him in the water it comes up behind the stern, over the edge, and along the deck to the pump. On deck it hangs straight from it.
+    for (let k = 0; k < 3; k++) boat.group.localToWorld(over[k].set(...STERN[k]));
+    const wet_ = 1 - smooth(0.6, 1.5, pA.y - over[1].y); for (const q of over) q.lerp(pB, 1 - wet_);
+    const total = over[0].y - pA.y, M = HN - HB;
     const long = Math.max(total, 0.01), vis = Math.min(long, ctx.camY + ctx.visH - pA.y + 2);
     const deep = smooth(1.2, 5, total), wob = still ? 0 : time;
-    for (let i = 0; i < HN; i++) {
-      const t = (i / (HN - 1)) ** 1.25, h = t * vis;
+    for (let i = 0; i < M; i++) {
+      const t = (i / (M - 1)) ** 1.25, h = t * vis;
       // Shallow: a slack line. Deep: a long, slow snake back to the boat.
-      const q = line[i].lerpVectors(pA, pB, t);
+      const q = line[i].lerpVectors(pA, over[0], t);
       q.y -= Math.sin(Math.PI * t) * 0.55; q.x -= Math.sin(Math.PI * t) * 0.18;
       if (deep > 0) {
-        const f = (1 - Math.exp(-h * 0.07)) / (1 - Math.exp(-long * 0.07));
+        const f = mix((1 - Math.exp(-h * 0.07)) / (1 - Math.exp(-long * 0.07)), 1, smooth(long - 3, long - 0.8, h));
         const w = (1 - Math.exp(-h * 0.8)) * (1 - smooth(long - 2.5, long, h));
-        tmp.set(mix(pA.x, pB.x, f) + (Math.sin(h * 0.62 + wob * 0.45 + 0.6) * 0.42 + Math.sin(h * 1.7 - wob * 0.6) * 0.09) * w,
-          pA.y + h, mix(pA.z, pB.z, f) - (0.55 + Math.sin(h * 0.5 + wob * 0.3) * 0.3) * w);
+        tmp.set(mix(pA.x, over[0].x, f) + (Math.sin(h * 0.62 + wob * 0.45 + 0.6) * 0.42 + Math.sin(h * 1.7 - wob * 0.6) * 0.09) * w,
+          pA.y + h, mix(pA.z, over[0].z, f) - (0.55 + Math.sin(h * 0.5 + wob * 0.3) * 0.3) * w);
         q.lerp(tmp, deep);
       }
     }
+    for (let i = M; i < HN; i++) {
+      const t = (i - M + 1) / HB, u = 1 - t;
+      line[i].copy(over[0]).multiplyScalar(u * u * u).addScaledVector(over[1], 3 * u * u * t).addScaledVector(over[2], 3 * u * t * t).addScaledVector(pB, t * t * t);
+    }
+    // Ease the bend where the two halves meet.
+    for (let k = 0; k < 6; k++) for (let i = M - 4; i < M + 4; i++) line[i].lerp(tmp.addVectors(line[i - 1], line[i + 1]).multiplyScalar(0.5), 0.5);
     for (let i = 0; i < HN; i++) {
       T.subVectors(line[Math.min(i + 1, HN - 1)], line[Math.max(i - 1, 0)]).normalize();
       S.crossVectors(T, Z).normalize(); U.crossVectors(S, T);
@@ -286,13 +301,14 @@ export function createScene(canvas, { small, still }) {
     // It rocks a little more after a splash. He only feels that while he stands on it.
     const sway = splash.sway, ride = Math.sin(time * 0.9) * 0.05 * bob, felt = ride + sway.y * (1 - smooth(JUMP.crouch, JUMP.spring, s));
     boat.group.position.y = ride + sway.y; boat.group.rotation.z = Math.sin(time * 0.72 + 1) * 0.018 * bob + sway.roll; boat.group.rotation.x = 0.05 + Math.sin(time * 0.6) * 0.025 * bob + sway.pitch;
-    boat.group.visible = cam.y > -ctx.visH * 1.6; island.visible = cam.y > -0.9;
+    // Gone for good once the keel is above the top of the view.
+    boat.group.visible = cam.y + TAN * (cam.z + 1.8) > -1.7 * bs; island.visible = cam.y > -0.9;
     // From above, the keel would show as a loose red block under the waterline, so it grows in as the camera goes down.
     boat.keel.scale.y = Math.max(0.01, smooth(0.67, 0.84, s)); boat.keel.visible = s > 0.67;
 
     /* diver */
     const an = anchor(scroll);
-    const deck = { x: boat.group.position.x - 2.93 * bs, y: 0.72 * bs + HIPS + felt, z: boat.group.position.z + 0.12 };
+    const deck = { x: boat.group.position.x - 2.93 * bs, y: 0.72 * bs + HIPS + felt, z: DECK };
     const leapX = L.wide ? 1.5 : 0.7, float = still ? 0 : 1;
     // On the seabed he lands a few steps short of the bottle, then walks over to it.
     const far = (L.wide ? 1.15 : 0.5) * (an.on.contact || 0);

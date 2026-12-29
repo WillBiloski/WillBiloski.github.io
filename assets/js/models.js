@@ -1,9 +1,9 @@
-// Everything solid in the scene, modelled in code: the diver, the sloop, and the sea life.
+// The diver, the seabed and the jellyfish, modelled in code, and the helpers the rest of the scene is built with.
 import {
   Group, Mesh, BufferGeometry, Float32BufferAttribute, Vector3, Matrix4, Color,
-  PlaneGeometry, BoxGeometry, CylinderGeometry, CircleGeometry, SphereGeometry, TorusGeometry, LatheGeometry, IcosahedronGeometry, Vector2,
-  MeshStandardMaterial, MeshPhysicalMaterial, MeshBasicMaterial, ShaderMaterial, CanvasTexture, SRGBColorSpace,
-  AdditiveBlending, DoubleSide, RepeatWrapping,
+  PlaneGeometry, CylinderGeometry, CircleGeometry, SphereGeometry, TorusGeometry, LatheGeometry, IcosahedronGeometry, Vector2,
+  MeshStandardMaterial, MeshPhysicalMaterial, ShaderMaterial, CanvasTexture, SRGBColorSpace,
+  AdditiveBlending, DoubleSide,
 } from '../vendor/vendor.js';
 import { makeWreck, makeBed } from './seafloor.js';
 import { makeSuit } from './suit.js';
@@ -105,15 +105,15 @@ function canvas(w, h, draw) {
   return c;
 }
 
-function texture(w, h, draw, color = true) {
+export function texture(w, h, draw, color = true) {
   const t = new CanvasTexture(canvas(w, h, draw));
   if (color) t.colorSpace = SRGBColorSpace;
   t.anisotropy = 4;
   return t;
 }
 
-const std = (o, extra) => wet(new MeshStandardMaterial(o), undefined, extra);
-const mesh = (g, m, p = [0, 0, 0], r = [0, 0, 0], s) => {
+export const std = (o, extra) => wet(new MeshStandardMaterial(o), undefined, extra);
+export const mesh = (g, m, p = [0, 0, 0], r = [0, 0, 0], s) => {
   const o = new Mesh(g, m);
   o.position.set(...p); o.rotation.set(...r);
   if (s) Array.isArray(s) ? o.scale.set(...s) : o.scale.setScalar(s);
@@ -246,174 +246,6 @@ export function applyPose(j, p) {
   j.L.el.rotation.x = -p.le; j.R.el.rotation.x = -p.re;
   j.LL.hip.rotation.set(p.lhx, 0, p.lhz); j.RL.hip.rotation.set(p.rhx, 0, -p.rhz);
   j.LL.kn.rotation.x = p.lk; j.RL.kn.rotation.x = p.rk;
-}
-
-/* ---------- the sloop ---------- */
-
-export function makeBoat() {
-  const g = new Group();
-  const hullTex = texture(8, 512, (c, w, h) => {
-    const y = (m) => h - ((m + 0.75) / 1.85) * h; // metres above the waterline to pixels
-    c.fillStyle = '#f3efe4'; c.fillRect(0, 0, w, h);
-    c.fillStyle = '#14313a'; c.fillRect(0, y(0.74), w, y(0.66) - y(0.74));
-    c.fillStyle = '#14313a'; c.fillRect(0, y(0.2), w, y(0.13) - y(0.2));
-    c.fillStyle = '#c93325'; c.fillRect(0, y(0.1), w, h);
-  });
-  const hullMat = std({ map: hullTex, roughness: 0.35, side: DoubleSide });
-  const teak = std({ color: '#b98551', roughness: 0.75 });
-  const white = std({ color: '#f1eee6', roughness: 0.5 });
-  const alloy = std({ color: '#cfd4d6', metalness: 0.85, roughness: 0.35 });
-  const wire = std({ color: '#8d979a', metalness: 0.6, roughness: 0.5 });
-  const dark = std({ color: '#13272c', roughness: 0.25 });
-  const red = std({ color: '#c93325', roughness: 0.6 });
-
-  // Hull stations: [x, half beam, sheer height, canoe-body depth].
-  const S = [
-    [-3.2, 0.6, 0.74, 0.02], [-2.9, 0.72, 0.73, -0.08], [-2.2, 0.9, 0.72, -0.24], [-1.2, 1.03, 0.72, -0.36], [-0.2, 1.06, 0.74, -0.4],
-    [0.8, 0.98, 0.78, -0.37], [1.7, 0.78, 0.84, -0.27], [2.4, 0.52, 0.9, -0.13], [2.9, 0.26, 0.955, 0.06], [3.22, 0.03, 1.0, 0.36],
-  ];
-  const seg = 22, pos = [], uv = [], idx = [];
-  S.forEach(([x, b, top, bot]) => {
-    for (let j = 0; j <= seg; j++) {
-      const a = (j / seg) * Math.PI;
-      const z = Math.sign(Math.cos(a)) * Math.abs(Math.cos(a)) ** 0.72 * b, y = top - Math.sin(a) ** 0.82 * (top - bot);
-      pos.push(x, y, z); uv.push(0.5, (y + 0.75) / 1.85);
-    }
-  });
-  for (let i = 0; i < S.length - 1; i++) for (let j = 0; j < seg; j++) {
-    const a = i * (seg + 1) + j, b = a + seg + 1;
-    idx.push(a, a + 1, b, b, a + 1, b + 1);
-  }
-  // Transom.
-  const c0 = pos.length / 3; pos.push(-3.2, 0.5, 0); uv.push(0.5, 1.25 / 1.85);
-  for (let j = 0; j < seg; j++) idx.push(c0, j + 1, j);
-  idx.push(c0, 0, seg);
-  const hull = new BufferGeometry();
-  hull.setAttribute('position', new Float32BufferAttribute(pos, 3));
-  hull.setAttribute('uv', new Float32BufferAttribute(uv, 2));
-  hull.setIndex(idx); hull.computeVertexNormals();
-  g.add(new Mesh(hull, hullMat));
-
-  // Deck and toe rail.
-  const dp = [], di = [], du = [];
-  S.forEach(([x, b, top], i) => {
-    dp.push(x, top - 0.05, b * 0.985, x, top - 0.02, 0, x, top - 0.05, -b * 0.985); du.push(x, 0, x, 0.5, x, 1);
-    if (i) { const a = (i - 1) * 3, q = i * 3; di.push(a, q, a + 1, q, q + 1, a + 1, a + 1, q + 1, a + 2, q + 1, q + 2, a + 2); }
-  });
-  const deckTex = texture(16, 128, (c, w, h) => {
-    c.fillStyle = '#c08e59'; c.fillRect(0, 0, w, h);
-    c.fillStyle = '#5c3d23'; for (let y = 0; y < h; y += 8) c.fillRect(0, y, w, 1);
-  });
-  const deck = new BufferGeometry();
-  deck.setAttribute('position', new Float32BufferAttribute(dp, 3));
-  deck.setAttribute('uv', new Float32BufferAttribute(du, 2));
-  deck.setIndex(di); deck.computeVertexNormals();
-  g.add(new Mesh(deck, std({ map: deckTex, roughness: 0.8, side: DoubleSide })));
-
-  // Cabin, portlights, cockpit.
-  g.add(mesh(loft([
-    { x: -0.75, y: 0.86, h: 0.18, w: 0.5, n: 5 }, { x: -0.6, y: 0.88, h: 0.22, w: 0.54, n: 5 }, { x: 0.7, y: 0.9, h: 0.17, w: 0.47, n: 5 }, { x: 1.45, y: 0.9, h: 0.09, w: 0.3, n: 4 }, { x: 1.62, y: 0.88, h: 0.02, w: 0.2, n: 4 },
-  ], 28), white));
-  for (const x of [-0.35, 0.1, 0.55]) g.add(mesh(new BoxGeometry(0.24, 0.09, 1.075 - (x + 0.35) * 0.07), dark, [x, 0.95, 0]));
-  g.add(mesh(new BoxGeometry(1.35, 0.05, 0.86), dark, [-1.62, 0.7, 0]));
-  g.add(mesh(new BoxGeometry(1.45, 0.12, 0.07), teak, [-1.62, 0.76, 0.46]));
-  g.add(mesh(new BoxGeometry(1.45, 0.12, 0.07), teak, [-1.62, 0.76, -0.46]));
-  g.add(mesh(new CylinderGeometry(0.018, 0.024, 0.95, 8), teak, [-2.35, 0.95, 0.08], [0, 0.15, 1.28]));
-
-  // Fin keel and rudder.
-  const foil = (st) => loft(st, 14), keel = new Group();
-  g.add(keel);
-  keel.add(mesh(foil([{ x: 0, h: 0.62, w: 0.075 }, { x: 0.75, h: 0.46, w: 0.055 }, { x: 0.95, h: 0.44, w: 0.09 }, { x: 1.05, h: 0.36, w: 0.05 }]), red, [-0.1, -0.3, 0], [0, 0, -Math.PI / 2 - 0.12]));
-  keel.add(mesh(foil([{ x: 0, h: 0.2, w: 0.03 }, { x: 0.85, h: 0.14, w: 0.022 }]), red, [-2.78, 0.02, 0], [0, 0, -Math.PI / 2 - 0.08]));
-
-  // Rig.
-  const spar = (a, b, r, m = alloy) => {
-    const v = new Vector3().subVectors(b, a), o = mesh(new CylinderGeometry(r, r, v.length(), 8), m);
-    o.position.copy(a).addScaledVector(v, 0.5); o.quaternion.setFromUnitVectors(new Vector3(0, 1, 0), v.normalize());
-    o.userData.thin = m === wire; // too fine for a clean shadow
-    g.add(o); return o;
-  };
-  const V = (x, y, z = 0) => new Vector3(x, y, z);
-  const top = 7.0, mx = 0.72;
-  spar(V(mx, 0.7), V(mx - 0.05, top), 0.045);
-  spar(V(mx - 0.02, 1.62), V(-2.15, 1.55), 0.036);
-  spar(V(3.12, 0.97), V(mx, 6.2), 0.008, wire);
-  spar(V(-3.15, 0.75), V(mx - 0.05, top), 0.007, wire);
-  for (const s of [-1, 1]) {
-    spar(V(mx, 4.05), V(mx, 4.1, s * 0.62), 0.016);
-    spar(V(mx, 0.75, s * 0.96), V(mx, 4.1, s * 0.62), 0.007, wire);
-    spar(V(mx, 4.1, s * 0.62), V(mx, 6.6), 0.007, wire);
-    for (const x of [-2.7, 1.6, 2.35]) {
-      const b = x < 0 ? 0.74 : x < 2 ? 0.78 : 0.5;
-      spar(V(x, 0.74, s * b), V(x, 1.22, s * b), 0.011);
-    }
-  }
-
-  // Sails: a grid between three corners, with a belly blown to leeward.
-  const sail = (tack, head, clew, belly, roach, draw) => {
-    const n = 22, p = [], u = [], ii = [];
-    for (let i = 0; i <= n; i++) for (let j = 0; j <= n; j++) {
-      const t = i / n, s = j / n;
-      const l = tack.clone().lerp(head, t), r = clew.clone().lerp(head, t);
-      r.x -= Math.sin(t * Math.PI) * roach;
-      const q = l.lerp(r, s);
-      q.z += Math.sin(Math.PI * s ** 0.72) * belly * (1 - t * 0.72) * (0.35 + 0.65 * Math.min(1, t * 6 + 0.25));
-      p.push(q.x, q.y, q.z); u.push(s, t);
-      if (i < n && j < n) { const a = i * (n + 1) + j, b = a + n + 1; ii.push(a, b, a + 1, b, b + 1, a + 1); }
-    }
-    const geo = new BufferGeometry();
-    geo.setAttribute('position', new Float32BufferAttribute(p, 3));
-    geo.setAttribute('uv', new Float32BufferAttribute(u, 2));
-    geo.setIndex(ii); geo.computeVertexNormals();
-    const m = std({ map: texture(1024, 1024, draw), roughness: 0.85, side: DoubleSide, emissive: new Color('#fff1dc'), emissiveIntensity: 0.06 }, {
-      // Sunlight coming through the cloth from behind.
-      key: 'sail', pars: 'uniform vec3 uSunDir; uniform float uGlow;',
-      normal: 'totalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.8, 0.54) * uGlow * max(-dot(normal, (viewMatrix * vec4(uSunDir, 0.0)).xyz), 0.0);',
-    });
-    g.add(new Mesh(geo, m));
-  };
-  const cloth = (c, w, h) => {
-    c.fillStyle = '#f7f2e6'; c.fillRect(0, 0, w, h);
-    c.strokeStyle = 'rgba(60,70,70,.22)'; c.lineWidth = 2.5;
-    for (let i = 1; i < 9; i++) { c.beginPath(); c.moveTo(0, (h * i) / 9); c.quadraticCurveTo(w / 2, (h * i) / 9 + 24, w, (h * i) / 9); c.stroke(); }
-  };
-  sail(V(mx - 0.06, 1.7), V(mx - 0.08, 6.85), V(-2.1, 1.66), 0.42, 0.32, (c, w, h) => {
-    cloth(c, w, h);
-    // Class year as the sail number.
-    c.fillStyle = '#c93325'; c.font = '900 150px "Archivo", sans-serif'; c.textAlign = 'center';
-    c.save(); c.translate(w * 0.46, h * 0.53); c.scale(-1, 0.62); c.fillText('28', 0, 0); c.restore();
-  });
-  sail(V(3.02, 1.12), V(0.92, 6.0), V(-0.15, 1.35), 0.5, -0.1, cloth);
-
-  // Diver-down flag on the backstay: red with a white diagonal.
-  const flagTex = texture(256, 180, (c, w, h) => {
-    c.fillStyle = '#d5301f'; c.fillRect(0, 0, w, h);
-    c.strokeStyle = '#fff'; c.lineWidth = 42; c.beginPath(); c.moveTo(-20, -14); c.lineTo(w + 20, h + 14); c.stroke();
-  });
-  const flagMat = new ShaderMaterial({
-    side: DoubleSide,
-    uniforms: { ...shared, map: { value: flagTex } },
-    vertexShader: /* glsl */ `
-      uniform float uTime; varying vec2 vUv; varying float vS;
-      void main() {
-        vUv = uv; vec3 p = position; float k = 0.5 - position.x / 0.9;
-        float w = sin(k * 7.0 - uTime * 5.0) * 0.07 * k; p.z += w; p.y += cos(k * 5.0 - uTime * 4.0) * 0.03 * k;
-        vS = cos(k * 7.0 - uTime * 5.0) * k;
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
-      }`,
-    fragmentShader: /* glsl */ `
-      uniform sampler2D map; varying vec2 vUv; varying float vS;
-      void main() {
-        gl_FragColor = vec4(texture(map, vec2(1.0 - vUv.x, vUv.y)).rgb * (0.86 + 0.18 * vS), 1.0);
-        #include <tonemapping_fragment>
-        #include <colorspace_fragment>
-      }`,
-  });
-  const flag = mesh(new PlaneGeometry(0.9, 0.62, 20, 6), flagMat, [-2.3, 2.9, 0]); flag.userData.thin = true;
-  g.add(flag);
-
-  const hosePort = new Group(); hosePort.position.set(-2.6, 0.95, 0.4); g.add(hosePort);
-  return { group: g, hosePort, keel };
 }
 
 /* ---------- jellyfish ---------- */

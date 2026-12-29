@@ -157,7 +157,7 @@ export function makeSea() {
     uFwd: { value: new Vector3(0, 0, -1) },
     ...skyUniforms,
     uWord: { value: new Float32Array(4).fill(1) }, uWordOn: { value: 0 }, // the word the fish spell: its middle and half its size on screen
-    uBoatX: { value: 2.6 },
+    uBoat: { value: new Vector3(2.6, -0.6, 1) }, // where the boat is, x and z, and its scale
     // The splash: whether there is any, its rings (x, z, age, height), the dip he makes, the foam he leaves, and foam round the crown.
     uStir: { value: 0 }, uRings: { value: new Float32Array(32) }, uDip: { value: new Float32Array(4) }, uFoam: { value: new Float32Array(4) }, uCollar: { value: new Float32Array(4) },
     uMirror: { value: null },
@@ -176,7 +176,8 @@ export function makeSea() {
       varying vec2 vNdc;
       uniform mat4 uInvPV, uPV;
       uniform vec3 uFwd;
-      uniform float uBoatX, uMirrorOn, uWordOn, uStir;
+      uniform float uMirrorOn, uWordOn, uStir;
+      uniform vec3 uBoat;
       uniform vec4 uRings[8], uDip, uFoam, uCollar;
       uniform vec4 uWord;
       uniform sampler2D uMirror;
@@ -221,8 +222,9 @@ export function makeSea() {
         vec3 r = reflect(rd, normalize(mix(vec3(0.0, 1.0, 0.0), n, 0.28)));
         // At this low angle a ripple could aim the ray underwater, so it only ever stretches or squeezes.
         r.y = -rd.y * exp(clamp(-r.y / rd.y - 1.0, -1.4, 1.4) * 0.45);
+        float side = uBoat.y + 0.8 * uBoat.z;
         // Follow the bent ray to the boat, or to the island from beyond it, then look that spot up in the mirrored picture.
-        vec3 q = hit + r * max((hit.z - (hit.z > 0.2 ? 0.2 : -78.0)) / max(-r.z, 0.05), 0.0);
+        vec3 q = hit + r * max((hit.z - (hit.z > side ? side : -78.0)) / max(-r.z, 0.05), 0.0);
         vec4 c = uPV * vec4(q.x, -q.y, q.z, 1.0);
         vec2 uv = c.xy / c.w * vec2(0.5, -0.5) + 0.5;
         vec2 edge = smoothstep(0.0, 0.02, uv) * smoothstep(1.0, 0.98, uv);
@@ -270,7 +272,7 @@ export function makeSea() {
             surf += vec3(1.0, 0.8, 0.55) * pow(max(dot(r, uSun), 0.0), 220.0) * 1.6;
             if (uStir > 0.0) surf = mix(surf, mix(low0, vec3(1.0, 1.02, 0.98), 0.8), foamy(hit.xz) * 0.9);
             // Shade under the hull, so the boat sits in the water.
-            vec2 b = (hit.xz - vec2(uBoatX, -0.6)) / vec2(3.6, 1.5);
+            vec2 b = ((hit.xz - uBoat.xy) / uBoat.z + vec2(0.1, 0.0)) / vec2(3.6, 1.5);
             surf *= 1.0 - 0.5 * exp(-dot(b, b) * 1.4);
             // A little haze, then a darker, cooler band of open water right under the sky.
             vec3 low = sky(vec3(rd.x, 0.012, rd.z));
