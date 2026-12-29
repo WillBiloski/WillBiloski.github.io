@@ -8,7 +8,8 @@ import {
 import { makeSea, shared, wet } from './sea.js';
 import { makeIsland } from './island.js';
 import { makeDiver, makeBoat, makeSeabed, POSES, applyPose } from './models.js';
-import { Passersby, SpellingSchool, Giants, Bubbles, Splash, Silt, makePlankton } from './life.js';
+import { Passersby, SpellingSchool, Giants, Bubbles, Silt, makePlankton } from './life.js';
+import { Splash } from './splash.js';
 
 const FOV = 32;
 const TAN = Math.tan((FOV * Math.PI) / 360);
@@ -115,20 +116,21 @@ export function createScene(canvas, { small, still }) {
   mirror.cam.layers.set(mirror.layer);
   for (const g of [boat.group, diver.group, hose, island, sun, back, hemi, lampLight]) g.traverse((o) => o.layers.enable(mirror.layer));
   if (mirror.target) sea.material.uniforms.uMirror.value = mirror.target.texture;
-  // What to give up on slow machines, in order: 1 the reflection, 2 the shadows.
+  // What to give up on slow machines, in order: 1 the reflection, 2 half the plants and passing fish and some of the splash, 3 the shadows.
   let cuts = small ? 1 : 0, share = 1;
 
   const passers = new Passersby(scene, small);
   const school = new SpellingSchool(scene, small);
   const giants = new Giants(scene, small);
   const bubbles = new Bubbles(scene);
-  const splash = new Splash(scene, bubbles.uPx), silt = new Silt(scene, bubbles.uPx);
+  const splash = new Splash(scene, bubbles.uPx, sea, small), silt = new Silt(scene, bubbles.uPx);
   scene.add(makePlankton(bubbles.uPx, small ? 260 : 520));
 
   const ctx = { visW: 1, visH: 1, camZ: 11, camY: 0, floorY: -90, px: 999, py: 999, school: { near: false, active: false, x: 0, y: 0, w: 5, h: 1.5, free: 0, words: [] }, quiet: { on: 0, x: 0, y: 0, w: 1, h: 1 } };
   const L = { W: 1, H: 1, wide: true, max: 1, stops: [] };
   const P = { ...POSES.stand };
-  const d = { x: 0, y: 0, z: 0, vx: 0, vy: 0, lastX: null, lastY: null, inWater: false, kick: 0, cue: 0, word: '', walk: still ? 1 : 0 };
+  const body = { low: 0, high: 0, x: 0, z: 0, up: 0, head: new Vector3() }, calm = {}; // for the splash
+  const d = { x: 0, y: 0, z: 0, vx: 0, vy: 0, lastX: null, lastY: null, kick: 0, cue: 0, word: '', walk: still ? 1 : 0 };
   diver.group.rotation.order = 'YXZ';
   let time = 0;
 
@@ -280,14 +282,16 @@ export function createScene(canvas, { small, still }) {
 
     // Boat, riding the same waves as the waterline.
     const bob = still ? 0 : 1, bs = boat.group.scale.x;
-    boat.group.position.y = Math.sin(time * 0.9) * 0.05 * bob; boat.group.rotation.z = Math.sin(time * 0.72 + 1) * 0.018 * bob; boat.group.rotation.x = 0.05 + Math.sin(time * 0.6) * 0.025 * bob;
+    // It rocks a little more after a splash. He only feels that while he stands on it.
+    const sway = splash.sway, ride = Math.sin(time * 0.9) * 0.05 * bob, felt = ride + sway.y * (1 - smooth(JUMP.crouch, JUMP.spring, s));
+    boat.group.position.y = ride + sway.y; boat.group.rotation.z = Math.sin(time * 0.72 + 1) * 0.018 * bob + sway.roll; boat.group.rotation.x = 0.05 + Math.sin(time * 0.6) * 0.025 * bob + sway.pitch;
     boat.group.visible = cam.y > -ctx.visH * 1.6; island.visible = cam.y > -0.9;
     // From above, the keel would show as a loose red block under the waterline, so it grows in as the camera goes down.
     boat.keel.scale.y = Math.max(0.01, smooth(0.67, 0.84, s)); boat.keel.visible = s > 0.67;
 
     /* diver */
     const an = anchor(scroll);
-    const deck = { x: boat.group.position.x - 2.93 * bs, y: 0.72 * bs + HIPS + boat.group.position.y, z: boat.group.position.z + 0.12 };
+    const deck = { x: boat.group.position.x - 2.93 * bs, y: 0.72 * bs + HIPS + felt, z: boat.group.position.z + 0.12 };
     const leapX = L.wide ? 1.5 : 0.7, float = still ? 0 : 1;
     // On the seabed he lands a few steps short of the bottle, then walks over to it.
     const far = (L.wide ? 1.15 : 0.5) * (an.on.contact || 0);
@@ -369,11 +373,15 @@ export function createScene(canvas, { small, still }) {
     diver.group.updateMatrixWorld(true); boat.group.updateMatrixWorld(true);
 
     // Going in: spray above, a rush of bubbles below.
-    const inWater = s > JUMP.water - 0.015;
-    if (inWater !== d.inWater) {
-      if (d.ready && !still && s < 1.1) { splash.fire(d.x, d.z); if (inWater) bubbles.emit(d.x, -0.5, d.z, 60, 0.42, 1.25); }
-      d.inWater = inWater;
+    // Where he meets the water: the lowest and highest of his boots and helmet, whichever way up he is.
+    if (!still) {
+      const { LL, RL, head } = diver.joints; head.getWorldPosition(pA); let low = pA.y - 0.12, high = pA.y + 0.24;
+      for (const leg of [LL, RL]) { leg.ankle.getWorldPosition(tmp); low = Math.min(low, tmp.y - 0.12); high = Math.max(high, tmp.y); }
+      body.low = low; body.high = high; body.x = d.x; body.z = d.z; body.up = -d.vy; body.head.copy(pA);
+      calm.quiet = !d.ready || input.far; calm.camY = cam.y; calm.visH = ctx.visH; calm.glass = shared.uGlass.value; calm.hull = boat.group.position.x - 3.12 * bs - 0.05; calm.side = boat.group.position.z + 0.95 * bs;
+      splash.update(dt, time, body, calm);
     }
+    const inWater = d.y < -0.6;
     // A last burst of air as he comes upright.
     const upright = s > 1.1;
     if (upright !== d.upright) { if (d.ready && upright && !still && s < 1.6) bubbles.emit(d.x, d.y + 0.5, d.z, 34, 0.38, 1.1); d.upright = upright; }
@@ -419,7 +427,7 @@ export function createScene(canvas, { small, still }) {
     if (spell.near) { q.x = spell.x; q.y = spell.y; q.w = spell.w; q.h = spell.h; }
     sea.material.uniforms.uWordOn.value = q.on; sea.material.uniforms.uWord.value.set([q.x / ctx.visW * 2, q.y / ctx.visH * 2, q.w / ctx.visW * 1.15, q.h / ctx.visH * 1.3]);
     school.mat.uniforms.uLight.value = 1.05 + 0.5 * q.on;
-    passers.update(dt, time, ctx); school.spell(input.word); school.update(dt, time, ctx); giants.update(dt, time, ctx); bubbles.update(dt, time, ctx); splash.update(dt); silt.update(dt);
+    passers.update(dt, time, ctx); school.spell(input.word); school.update(dt, time, ctx); giants.update(dt, time, ctx); bubbles.update(dt, time, ctx); silt.update(dt);
     // The top of the surface is out of sight once the camera goes under.
     const shine = cuts < 1 && boat.group.visible ? smooth(0.04, 0.3, cam.y) : 0;
     sea.material.uniforms.uMirrorOn.value = shine;
@@ -431,15 +439,18 @@ export function createScene(canvas, { small, still }) {
   // Still mode: nothing moves on its own, only with the scroll.
   function setStill(v) {
     still = ctx.still = v;
-    if (v) { splash.points.visible = silt.points.visible = false; bubbles.clear(); }
+    if (v) { splash.clear(); silt.points.visible = false; bubbles.clear(); }
   }
 
   // Gives up the next extra on a slow machine. Returns false when there is nothing left to drop.
   function trim() {
     if (cuts === 3) return false;
+    if (cuts === 1) splash.lite = true;
     if (++cuts === 3) scene.traverse((o) => { if (o.isMesh) o.receiveShadow = false; });
     return true;
   }
 
-  return { resize, aim, update, setStill, trim, renderer, ctx };
+  // Builds every shader in the background, so nothing further down stutters the first time it is drawn.
+  const warm = () => renderer.compileAsync(scene, camera);
+  return { resize, aim, update, setStill, trim, warm, renderer, ctx };
 }

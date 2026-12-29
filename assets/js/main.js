@@ -83,7 +83,7 @@ function backToPlace() {
 
 const pos = { y: 0 };
 let dive = null;
-function stopDive() { dive?.kill(); dive = null; root.classList.remove('diving'); }
+function stopDive() { dive?.kill(); dive = null; input.far = false; root.classList.remove('diving'); }
 function goTo(y, instant) {
   stopDive();
   y = Math.min(Math.max(0, Math.round(y)), root.scrollHeight - innerHeight);
@@ -91,6 +91,7 @@ function goTo(y, instant) {
   if (instant || still || reduced.matches || screens < 0.02) { scrollTo(0, y); return; }
   // Long trips clear the page so only the water rushes past.
   if (screens > 1.3) root.classList.add('diving');
+  input.far = screens > 1.3; // too far for a splash on the way past
   pos.y = scrollY;
   dive = gsap.to(pos, {
     y, duration: Math.min(2.4, 0.75 + screens * 0.13), ease: 'power2.inOut',
@@ -331,7 +332,7 @@ function frame(now) {
   placeSchool(scroll);
   const out = scene.update(still ? 0 : Math.min(raw / 1000, 0.05), scroll, input);
   chrome(out.top > 0, out.top, out.depth);
-  if (!drawn) { drawn = true; loaded(); }
+  if (!drawn) { drawn = true; loaded(); scene.warm(); }
   // On slower machines, drop the reflection, then half the plants and passing fish, then the shadows, and only then some sharpness.
   if (!still && raw < 250) {
     seen++; if (raw > 26) slow++;

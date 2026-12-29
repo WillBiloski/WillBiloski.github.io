@@ -22,6 +22,7 @@ export const shared = {
   uLampPos: { value: new Vector3() },
   uSunDir: { value: new Vector3(0, 1, 0) },
   uGlow: { value: 0 },
+  uLap: { value: new Float32Array(3) }, // rings from the splash reaching the front of the view: middle, height, and time
 };
 
 export const seaChunk = /* glsl */ `
@@ -32,6 +33,7 @@ export const seaChunk = /* glsl */ `
   uniform vec3 uWater[5];
   uniform float uLamp;
   uniform vec3 uLampPos;
+  uniform vec3 uLap;
 
   float hash21(vec2 p) {
     p = fract(p * vec2(234.34, 435.345));
@@ -61,7 +63,8 @@ export const seaChunk = /* glsl */ `
       a + k1 * u.x + k2 * u.y + k3 * u.z + k4 * u.x * u.y + k5 * u.y * u.z + k6 * u.z * u.x + k7 * u.x * u.y * u.z);
   }
   float waterline(float x) {
-    return 0.07 * sin(x * 0.9 + uTime * 0.9) + 0.045 * sin(x * 2.1 - uTime * 1.3) + 0.02 * sin(x * 5.3 + uTime * 2.1);
+    return 0.07 * sin(x * 0.9 + uTime * 0.9) + 0.045 * sin(x * 2.1 - uTime * 1.3) + 0.02 * sin(x * 5.3 + uTime * 2.1)
+      + uLap.y * sin(abs(x - uLap.x) * 1.5 - uLap.z);
   }
   vec3 waterColor(float y) {
     float d = clamp(y / uFloorY, 0.0, 1.0);
@@ -154,6 +157,8 @@ export function makeSea() {
     ...skyUniforms,
     uWord: { value: new Float32Array(4).fill(1) }, uWordOn: { value: 0 }, // the word the fish spell: its middle and half its size on screen
     uBoatX: { value: 2.6 },
+    // The splash: whether there is any, its rings (x, z, age, height), the dip he makes, the foam he leaves, and foam round the crown.
+    uStir: { value: 0 }, uRings: { value: new Float32Array(32) }, uDip: { value: new Float32Array(4) }, uFoam: { value: new Float32Array(4) }, uCollar: { value: new Float32Array(4) },
     uMirror: { value: null },
     uMirrorOn: { value: 0 },
   };
@@ -170,7 +175,8 @@ export function makeSea() {
       varying vec2 vNdc;
       uniform mat4 uInvPV, uPV;
       uniform vec3 uFwd;
-      uniform float uBoatX, uMirrorOn, uWordOn;
+      uniform float uBoatX, uMirrorOn, uWordOn, uStir;
+      uniform vec4 uRings[8], uDip, uFoam, uCollar;
       uniform vec4 uWord;
       uniform sampler2D uMirror;
 
@@ -185,6 +191,28 @@ export function makeSea() {
       vec3 swell(vec2 p, vec2 dir, float k, float steep) {
         float w = k * dot(dir, p) - sqrt(9.8 * k) * uTime * 0.55;
         return steep * vec3(dir.x * cos(w), sin(w) * 0.8, dir.y * cos(w));
+      }
+
+      // The surface where the splash has stirred it: rings running outwards, and a hollow around him. Slope in xy, height in z.
+      vec3 stirred(vec2 p) {
+        vec2 o = (p - uDip.xy) / uDip.z; float well = uDip.w * exp(-dot(o, o));
+        vec3 s = vec3(o * well, -0.5 * uDip.z * well);
+        for (int i = 0; i < 8; i++) {
+          vec4 q = uRings[i]; if (q.w <= 0.0) continue;
+          vec2 d = p - q.xy; float r = length(d), big = i < 3 ? 1.0 : 0.0, speed = mix(0.95, 2.6, big);
+          float x = (r - speed * q.z * 0.82) / (mix(0.07, 0.26, big) + q.z * mix(0.12, 0.42, big));
+          float f = mix(24.0, 6.8, big), w = f * (r - speed * q.z);
+          if (abs(x) < 2.6) s += vec3(d / max(r, 0.05) * cos(w), sin(w) / f) * exp(-x * x) * q.w;
+        }
+        return s;
+      }
+      // Foam he leaves behind: a patch that breaks up as it drifts, and a ragged collar where the crown stands.
+      float foamy(vec2 p) {
+        vec2 d = p - uFoam.xy, c = p - uCollar.xy; float R = 0.55 + 0.42 * sqrt(uFoam.z), r = length(d) / R;
+        float n = vnoise(vec2(p.x * 7.0 - uTime * 0.2, p.y * 3.4)) * 0.6 + vnoise(vec2(p.x * 17.0, p.y * 7.0 + uTime * 0.25)) * 0.4;
+        float patchy = smoothstep(0.0, 0.2, n - 0.3 - uFoam.z * 0.085 - 0.32 * r * r) * smoothstep(1.25, 0.6, r) * uFoam.w;
+        float ring = (length(c) - uCollar.z) / 0.24;
+        return clamp(patchy + exp(-ring * ring) * smoothstep(0.25, 0.55, n) * uCollar.w, 0.0, 1.0);
       }
 
       // The boat's reflection at a point on the surface, bent by the ripples. Alpha says how much of it is there.
@@ -219,6 +247,9 @@ export function makeSea() {
           if (rd.y < -0.00005) {
             float t = -pg.y / rd.y;
             vec3 hit = pg + rd * t;
+            // The surface is seen at a low angle, so even a small ring has to stand up from it.
+            vec3 stir = vec3(0.0); float still = 1.0;
+            if (uStir > 0.0) { hit -= rd * clamp(stirred(hit.xz).z, -0.09, 0.06) / min(rd.y, -0.045); stir = stirred(hit.xz); still = 1.0 - 0.7 * min(length(stir.xy) * 5.0, 1.0); }
             float e = 0.09;
             // Waves flatten out with distance, so the horizon is a clean line that doesn't shimmer.
             float calm = 1.0 - smoothstep(24.0, 150.0, t), amp = calm / (1.0 + t * 0.055);
@@ -226,14 +257,17 @@ export function makeSea() {
             // Rolling waves in the shading only; the surface itself stays where it is.
             vec3 sw = (swell(hit.xz, vec2(0.42, 0.91), 1.15, 0.075) + swell(hit.xz, vec2(-0.26, 0.97), 1.9, 0.06)
               + swell(hit.xz, vec2(0.77, 0.64), 3.1, 0.045) + swell(hit.xz, vec2(-0.6, 0.8), 4.7, 0.03)) * amp;
-            vec3 n = normalize(vec3((h0 - hx) / e * 0.34 * amp - sw.x, 1.0 - sw.y, (h0 - hz) / e * 0.34 * amp - sw.z));
+            sw = sw * still + vec3(stir.x, 0.0, stir.y);
+            vec3 n = normalize(vec3((h0 - hx) / e * 0.34 * amp * still - sw.x, 1.0 - sw.y, (h0 - hz) / e * 0.34 * amp * still - sw.z));
             vec3 r = reflect(rd, n); r.y = abs(r.y);
             float fres = 0.04 + 0.96 * pow(1.0 - max(dot(-rd, n), 0.0), 5.0);
+            vec3 low0 = sky(vec3(rd.x, 0.05, rd.z));
             vec3 body = mix(uWater[1] * 0.62, uWater[0] * 0.9, h0);
             vec3 above = sky(r) * 0.92;
             if (uMirrorOn > 0.0) { vec4 m = mirrored(hit, rd, n); above = above * (1.0 - m.a) + m.rgb; }
             vec3 surf = mix(body, above, clamp(fres, 0.0, 0.85));
             surf += vec3(1.0, 0.8, 0.55) * pow(max(dot(r, uSun), 0.0), 220.0) * 1.6;
+            if (uStir > 0.0) surf = mix(surf, mix(low0, vec3(1.0, 1.02, 0.98), 0.8), foamy(hit.xz) * 0.9);
             // Shade under the hull, so the boat sits in the water.
             vec2 b = (hit.xz - vec2(uBoatX, -0.6)) / vec2(3.6, 1.5);
             surf *= 1.0 - 0.5 * exp(-dot(b, b) * 1.4);
@@ -265,6 +299,7 @@ export function makeSea() {
             float win = smoothstep(0.46, 0.74, rd.y);
             float lightNet = net(hit.xz * 0.55);
             vec3 up = mix(uWater[0] * 0.95, vec3(0.78, 0.95, 0.84), win * 0.65) + vec3(0.8, 1.0, 0.85) * lightNet * 0.5;
+            if (uStir > 0.0) up = mix(up, vec3(0.86, 0.97, 0.9), foamy(hit.xz) * 0.55) + dot(stirred(hit.xz).xy, vec2(0.3, 0.4));
             col = mix(col, up, exp(-t * 0.085));
             writeDepth(hit);
           }

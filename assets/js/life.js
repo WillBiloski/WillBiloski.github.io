@@ -374,40 +374,6 @@ export class Bubbles {
   }
 }
 
-export class Splash {
-  constructor(scene, uPx, n = 170) {
-    const v = [], s = [], o = [];
-    for (let i = 0; i < n; i++) {
-      const a = rand(0, TAU), k = Math.random();
-      const out = rand(0.3, 1.9) * (0.35 + k), up = rand(2.2, 6.4) * (1 - k * 0.45);
-      v.push(Math.cos(a) * out, up, Math.sin(a) * out * 0.8); s.push(rand(0.025, 0.1) * (1.25 - k * 0.5)); o.push(Math.cos(a) * 0.26, 0, Math.sin(a) * 0.2);
-    }
-    const g = new BufferGeometry();
-    g.setAttribute('position', new Float32BufferAttribute(o, 3)); g.setAttribute('aV', new Float32BufferAttribute(v, 3)); g.setAttribute('aSize', new Float32BufferAttribute(s, 1));
-    this.q = { value: 9 };
-    this.points = new Points(g, new ShaderMaterial({
-      transparent: true, depthWrite: false, uniforms: { uQ: this.q, uPx },
-      vertexShader: /* glsl */ `
-        attribute vec3 aV; attribute float aSize; uniform float uQ, uPx; varying float vA;
-        void main() {
-          vec3 p = position + aV * uQ - vec3(0.0, 5.6 * uQ * uQ, 0.0);
-          vA = smoothstep(-0.05, 0.05, p.y) * smoothstep(1.35, 0.7, uQ);
-          vec4 mv = modelViewMatrix * vec4(p, 1.0); gl_Position = projectionMatrix * mv; gl_PointSize = aSize * uPx / -mv.z;
-        }`,
-      fragmentShader: /* glsl */ `
-        varying float vA;
-        void main() {
-          float r = length(gl_PointCoord * 2.0 - 1.0); if (r > 1.0) discard;
-          gl_FragColor = vec4(mix(vec3(0.96, 1.0, 0.98), vec3(0.72, 0.88, 0.84), r), vA * (0.95 - r * 0.35));
-          #include <colorspace_fragment>
-        }`,
-    }));
-    this.points.frustumCulled = false; this.points.visible = false; scene.add(this.points);
-  }
-  fire(x, z) { this.points.position.set(x, 0.02, z); this.q.value = 0; this.points.visible = true; }
-  update(dt) { if (this.points.visible) { this.q.value += dt; if (this.q.value > 1.4) this.points.visible = false; } }
-}
-
 // The puff of silt his boots kick up on landing: quick at first, then it hangs, spreads and fades.
 export class Silt {
   constructor(scene, uPx, n = 80) {
