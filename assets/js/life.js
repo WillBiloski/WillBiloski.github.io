@@ -4,8 +4,8 @@ import {
   DynamicDrawUsage, ShaderMaterial, AdditiveBlending,
 } from '../vendor/vendor.js';
 import { shared, seaChunk } from './sea.js';
-import { FISH, fishMaterial, makeJelly } from './models.js';
-import { whaleGeometry, whaleMaterial, turtleGeometry, turtleMaterial, beat } from './animals.js';
+import { makeJelly } from './models.js';
+import { fishGeometry, fishMaterial, spellerMaterial, whaleGeometry, whaleMaterial, turtleGeometry, turtleMaterial, beat } from './animals.js';
 
 const rand = (a, b) => a + Math.random() * (b - a);
 const TAU = Math.PI * 2;
@@ -32,66 +32,64 @@ class Shoal {
   flush() { this.aPos.needsUpdate = this.aRot.needsUpdate = this.aInfo.needsUpdate = true; }
 }
 
-// Passing schools and loners. Each group holds a depth and drifts sideways,
-// re-entering from the far edge once it leaves the frame.
+// Passing schools and loners. Each group holds a depth and drifts sideways, re-entering from the far edge
+// once it leaves the frame. A school weaves as it goes: a turn starts at the front and passes back through it.
 export class Passersby {
   constructor(scene, small) {
-    this.groups = [];
+    this.groups = []; this.shoals = []; this.share = 1; // how much of each school to show
     const add = (geo, mat, groups) => {
-      const n = groups.reduce((s, q) => s + q.n, 0);
-      const shoal = new Shoal(geo, mat, n);
-      let o = 0;
+      const shoal = new Shoal(geo, mat, groups.reduce((s, q) => s + q.n, 0));
       for (const q of groups) {
-        const fish = Array.from({ length: q.n }, () => ({ x: rand(-1, 1) * q.spread, y: rand(-1, 1) * q.spread * 0.34, z: rand(-1, 1) * q.spread * 0.5, s: q.size * rand(0.82, 1.18), p: rand(0, TAU) }));
-        this.groups.push({ ...q, shoal, start: o, fish, x: rand(-1, 1) * 12, dir: Math.random() < 0.5 ? -1 : 1, phase: rand(0, TAU) });
-        o += q.n;
+        // A school is long and lens-shaped, thickest in the middle.
+        const fish = Array.from({ length: q.n }, () => { const u = rand(-1, 1), thick = 0.35 + 0.65 * Math.sqrt(1 - u * u); return { x: u * q.spread, y: rand(-1, 1) * q.spread * 0.36 * thick, z: rand(-1, 1) * q.spread * 0.5 * thick, s: q.size * rand(0.82, 1.18), p: rand(0, TAU), w: rand(0.7, 1.3) }; });
+        this.groups.push({ ...q, shoal, fish, x: rand(-1, 1) * 12, dir: Math.random() < 0.5 ? -1 : 1, phase: rand(0, TAU) });
       }
-      scene.add(shoal.mesh);
-      return shoal;
+      scene.add(shoal.mesh); this.shoals.push(shoal);
     };
-    const k = small ? 0.55 : 1;
-    this.mats = {
-      menhaden: fishMaterial({ back: '#35565a', side: '#b7cbc6', belly: '#eef5ef' }),
-      bass: fishMaterial({ back: '#3b4a3a', side: '#b4b99c', belly: '#ecebdc', stripes: 1 }),
-      lantern: fishMaterial({ back: '#16262e', side: '#2f4650', belly: '#48626a', glow: 1.5 }),
-    };
-    add(FISH.menhaden(), this.mats.menhaden, [
+    const k = small ? 0.55 : 1, detail = small ? 1 : 2;
+    this.mats = { menhaden: fishMaterial('menhaden'), bass: fishMaterial('bass'), lantern: fishMaterial('lantern') };
+    add(fishGeometry('menhaden', 1), this.mats.menhaden, [
       { d: rand(0.05, 0.08), n: Math.round(70 * k), size: 0.34, spread: 1.9, z: -4.5, v: 0.75 },
       { d: rand(0.13, 0.17), n: Math.round(95 * k), size: 0.32, spread: 2.4, z: -7.5, v: 0.6 },
       { d: rand(0.24, 0.29), n: Math.round(80 * k), size: 0.34, spread: 2.1, z: -5.5, v: 0.8 },
       { d: rand(0.36, 0.41), n: Math.round(70 * k), size: 0.34, spread: 2.2, z: -8, v: 0.65 },
     ]);
-    add(FISH.bass(), this.mats.bass, [0.09, 0.12, 0.19, 0.22, 0.31, 0.34, 0.45].map((d) => ({ d: d + rand(-0.015, 0.015), n: 1 + Math.floor(Math.random() * 3), size: rand(1.0, 1.5), spread: 1.7, z: rand(-5, -2.2), v: rand(0.45, 0.8) })));
-    add(FISH.menhaden(), this.mats.lantern, [0.62, 0.7, 0.76, 0.83, 0.9].map((d) => ({ d: d + rand(-0.02, 0.02), n: Math.round(20 * k), size: 0.36, spread: 2.6, z: rand(-6, -2.5), v: rand(0.3, 0.5) })));
+    add(fishGeometry('bass', detail), this.mats.bass, [0.09, 0.12, 0.19, 0.22, 0.31, 0.34, 0.45].map((d) => ({ d: d + rand(-0.015, 0.015), n: 1 + Math.floor(Math.random() * 3), size: rand(1.0, 1.5), spread: 1.7, z: rand(-5, -2.2), v: rand(0.45, 0.8) })));
+    add(fishGeometry('lantern', detail), this.mats.lantern, [0.62, 0.7, 0.76, 0.83, 0.9].map((d) => ({ d: d + rand(-0.02, 0.02), n: Math.round(20 * k), size: 0.36, spread: 2.6, z: rand(-6, -2.5), v: rand(0.3, 0.5) })));
   }
   update(dt, t, ctx) {
-    const half = ctx.visW / 2, touched = new Set();
+    const half = ctx.visW / 2;
+    for (const s of this.shoals) s.used = 0;
     for (const g of this.groups) {
       const y = g.d * ctx.floorY;
       const edge = half * (1 + -g.z / ctx.camZ) + g.spread + 1.5;
       g.x += g.dir * g.v * dt;
       if (g.x * g.dir > edge) { g.dir *= Math.random() < 0.5 ? -1 : 1; g.x = -g.dir * edge; }
-      const near = Math.abs(y - ctx.camY) < ctx.visH * 1.5;
-      if (!near && g.parked) continue;
-      g.parked = !near; touched.add(g.shoal);
-      const { pos, rot, info } = g.shoal;
-      const rise = Math.sin(t * 0.23 + g.phase) * 0.5;
-      const pitch = Math.cos(t * 0.23 + g.phase) * 0.09;
-      g.fish.forEach((f, i) => {
-        const a = g.start + i;
-        let x = g.x + f.x + Math.sin(t * 0.6 + f.p) * 0.16, yy = near ? y + rise + f.y + Math.sin(t * 0.8 + f.p * 2) * 0.1 : 1e4;
-        const z = g.z + f.z;
+      // Only what is near the frame gets worked out and drawn.
+      if (Math.abs(y - ctx.camY) > ctx.visH * 0.5 * (1 - g.z / ctx.camZ) + g.spread + 1) continue;
+      const { pos, rot, info } = g.shoal, q = g.phase, tight = 0.86 + 0.24 * Math.sin(t * 0.21 + q * 2) + 0.08 * Math.sin(t * 0.53 + q);
+      const count = Math.max(1, Math.round(g.n * this.share));
+      for (let i = 0; i < count; i++) {
+        const f = g.fish[i], a = g.shoal.used++;
+        // Each fish follows the leader's track, as far behind in time as it is in space.
+        const late = t + (f.x * g.dir) / g.v * 0.55 + 0.25 * Math.sin(f.p * 3), wy = 0.31, wz = 0.24;
+        const own = t * (0.5 + 0.25 * f.w) + f.p;
+        let x = g.x + f.x * (2 - tight) + Math.sin(own) * 0.22, yy = y + Math.sin(late * wy + q) * 0.32 + f.y * tight + Math.sin(own * 1.3 + 1) * 0.1;
+        const z = g.z + Math.sin(late * wz + q * 1.7) * 0.8 + f.z * tight + Math.cos(own * 0.9) * 0.12;
+        const pitch = (Math.cos(late * wy + q) * 0.32 * wy + Math.cos(own * 1.3 + 1) * 0.03) / (g.v + 0.35), turn = (-Math.cos(late * wz + q * 1.7) * 0.8 * wz + Math.sin(own * 0.9) * 0.06) / g.v;
         // Fish give the pointer some room.
         const px = ctx.px * (1 - z / ctx.camZ), py = ctx.camY + (ctx.py - ctx.camY) * (1 - z / ctx.camZ);
         const dx = x - px, dy = yy - py, d = Math.hypot(dx, dy);
-        f.push = (f.push || 0) + (((d < 1.3 ? (1.3 - d) : 0) - (f.push || 0)) * Math.min(1, dt * 5));
+        const k = f.push || 0;
+        f.push = k + ((d < 1.3 ? 1.3 - d : 0) - k) * Math.min(1, dt * 5);
         if (d > 0.001) { x += (dx / d) * f.push * 0.9; yy += (dy / d) * f.push * 0.9; }
         pos[a * 3] = x; pos[a * 3 + 1] = yy; pos[a * 3 + 2] = z;
-        rot[a * 3] = (g.dir > 0 ? 0 : Math.PI) + Math.sin(t * 0.5 + f.p) * 0.14; rot[a * 3 + 1] = pitch;
+        // Heading, nose up or down, and the curve of the body through the turn.
+        rot[a * 3] = g.dir > 0 ? turn : Math.PI - turn; rot[a * 3 + 1] = Math.max(-0.3, Math.min(0.3, pitch)); rot[a * 3 + 2] = Math.sin(late * wz + q * 1.7) * 0.3 * g.dir;
         info[a * 3] = f.s; info[a * 3 + 1] = f.p;
-      });
+      }
     }
-    touched.forEach((s) => s.flush());
+    for (const s of this.shoals) { s.mesh.geometry.instanceCount = s.used; s.mesh.visible = s.used > 0; if (s.used) s.flush(); }
   }
   light(v) { for (const m of Object.values(this.mats)) m.uniforms.uLight.value = v; }
 }
@@ -133,8 +131,8 @@ function lettering(word, n, maxW, maxH) {
 export class SpellingSchool {
   constructor(scene, small) {
     const n = (this.n = small ? 1000 : 1300);
-    this.mat = fishMaterial({ back: '#8fc0b4', side: '#dcefe6', belly: '#ffffff', density: 0.03 });
-    this.shoal = new Shoal(FISH.menhaden(), this.mat, n);
+    this.mat = spellerMaterial();
+    this.shoal = new Shoal(fishGeometry('menhaden', 0), this.mat, n);
     scene.add(this.shoal.mesh);
     this.f = Array.from({ length: n }, () => ({
       x: rand(-7, 7), y: rand(-3, 3), z: rand(-4, 0), vx: 0, vy: 0, vz: 0, s: 0.2, yaw: 0, p: rand(0, TAU), r: rand(0.55, 1), w: rand(0.75, 1.25), h: rand(-1, 1),

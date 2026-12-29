@@ -1,5 +1,5 @@
 // The animals: their shapes, and the one shader the fish and whales share.
-import { BufferGeometry, Float32BufferAttribute, SphereGeometry, ShaderMaterial, Color, DoubleSide } from '../vendor/vendor.js';
+import { BufferGeometry, Float32BufferAttribute, SphereGeometry, ShaderMaterial, Color, DoubleSide, FrontSide } from '../vendor/vendor.js';
 import { shared, seaChunk } from './sea.js';
 import { merge } from './models.js';
 
@@ -76,9 +76,9 @@ const move = (g, f) => { const p = g.attributes.position; for (let i = 0; i < p.
 // One shader for every fish and whale. Each instance has a position, a heading (yaw, pitch, bend) and its
 // size, phase and how much of it shows. `skin` paints one kind: it can change the colour c, how rough and
 // shaded it is, its bump, and the light it lets through, reflects or gives off.
-export function animal({ key, skin, pars = '', bend = '', back, side, belly, density = 0.09, whale = false, uniforms = {} }) {
+export function animal({ key, skin, pars = '', bend = '', back, side, belly, density = 0.09, whale = false, solid = whale || !!bend, uniforms = {} }) {
   const m = new ShaderMaterial({
-    side: DoubleSide, transparent: true,
+    side: solid ? FrontSide : DoubleSide, transparent: true,
     uniforms: {
       ...shared, ...uniforms,
       uBack: { value: new Color(back) }, uSide: { value: new Color(side) }, uBelly: { value: new Color(belly) },
@@ -98,6 +98,7 @@ export function animal({ key, skin, pars = '', bend = '', back, side, belly, den
       void main() {
         vec3 p = position, n = normal; vL = position; vPart = uv; vShow = iInfo.z;
         ${bend || `float w = swim(p.x), slope = (swim(p.x + 0.01) - w) / 0.01;
+        ${whale ? '' : 'if (uv.x > 1.5 && uv.x < 3.5 && abs(p.z) > 0.02) p.y += 0.12 * (uv.x - 2.0) * (uv.x - 2.0) * sin(uTime * 2.6 + iInfo.y * 5.0); // side fins scull'}
         ${whale ? 'p.y += w; n.x -= slope * n.y;' : 'p.z += w; n.x -= slope * n.z;'}`}
         p *= iInfo.x;
         float cy = cos(iRot.x), sy = sin(iRot.x), cp = cos(iRot.y), sp = sin(iRot.y);
@@ -124,6 +125,12 @@ export function animal({ key, skin, pars = '', bend = '', back, side, belly, den
         }
         return vec2(sqrt(b) - sqrt(a), id);
       }
+      // Fish scales: each one overlaps those behind it. Gives a number for the scale, then how far it is into the shadow of the next.
+      vec2 scales(vec2 q) {
+        float i = floor(q.x), o = 0.5 * mod(i + 1.0, 2.0), y = floor(q.y - o + 0.5) + o, d = length(vec2(q.x - i - 1.0, q.y - y)) - 0.76;
+        if (d < 0.0) return vec2(hash21(vec2(i + 1.0, y * 2.0)), 0.0);
+        return vec2(hash21(vec2(i, (floor(q.y - 0.5 + o + 0.5) + 0.5 - o) * 2.0)), smoothstep(0.32, 0.0, d));
+      }
       ${pars}
       void main() {
         vec3 v = normalize(uCam - vW), n = normalize(vN); if (dot(n, v) < 0.0) n = -n;
@@ -136,15 +143,21 @@ export function animal({ key, skin, pars = '', bend = '', back, side, belly, den
         // A wet highlight from above: tight where the skin is smooth, wide and faint where it is rough.
         float hit = max(dot(n, normalize(v + vec3(0.1, 1.0, 0.25))), 0.0);
         col += vec3(0.8, 1.0, 0.92) * pow(hit, mix(110.0, 5.0, sqrt(rough))) * mix(0.9, 0.07, sqrt(rough)) * shade;
-        // Silver sides flash as they turn, and thin parts glow with the light behind them.
-        col += vec3(0.78, 0.98, 0.94) * silver * pow(max(1.0 - abs(dot(n, normalize(v + vec3(0.0, 0.9, 0.0)))), 0.0), 2.0);
+        // Silver sides mirror the water around them and flash as they turn.
+        if (silver > 0.0) {
+          float sky = reflect(-v, n).y;
+          col = mix(col, waterColor(vW.y) * 1.5 + c * 0.34 + vec3(0.72, 0.95, 0.88) * pow(clamp(sky * 0.62 + 0.42, 0.0, 1.0), 3.5) * 1.5, silver * shade);
+        }
+        // Thin parts glow with the light behind them.
         col += c * thin * (0.3 + 0.9 * pow(max(dot(-v, vec3(-0.18, 0.5, -0.85)), 0.0), 2.0));
         col *= uLight;
         float ld = length(vW - uLampPos);
         col += c * vec3(1.0, 0.78, 0.5) * uLamp * 1.5 * exp(-ld * 0.6) * shade;
         col *= 1.0 + caustics(vW, n);
         col = submerge(col, vW, uDensity) + own;
+        // On its way out, an animal sinks into the haze as it thins.
         if (alpha < 0.004) discard;
+        col = mix(waterColor(vW.y), col, smoothstep(0.0, 0.8, vShow));
         gl_FragColor = vec4(col, alpha);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -368,4 +381,144 @@ export const turtleMaterial = () => animal({
       }
     }
     own += waterColor(vW.y) * 0.12 * pow(1.0 - max(dot(n, v), 0.0), 3.0) * uLight * alpha;`,
+});
+
+/* ---------- fish ---------- */
+
+// A thin fin. `at(u, s)` places a point u of the way along its base and s of the way out to its edge.
+function sheet(along, out, at) {
+  const pos = [], uv = [], idx = [];
+  for (let i = 0; i <= along; i++) for (let j = 0; j <= out; j++) { pos.push(...at(i / along, j / out)); uv.push(2 + j / out, i / along); }
+  for (let i = 0; i < along; i++) for (let j = 0; j < out; j++) { const a = i * (out + 1) + j, b = a + out + 1; idx.push(a, b, a + 1, b, b + 1, a + 1); }
+  const g = new BufferGeometry();
+  g.setAttribute('position', new Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
+  return g;
+}
+
+// Body outlines from tail to snout: x, top, bottom, half width.
+const BASS = [
+  [-0.395, 0.008, -0.008, 0.002], [-0.37, 0.026, -0.026, 0.008], [-0.3, 0.031, -0.032, 0.014], [-0.2, 0.052, -0.053, 0.028], [-0.05, 0.09, -0.09, 0.05], [0.1, 0.112, -0.114, 0.066], [0.22, 0.112, -0.118, 0.07],
+  [0.32, 0.096, -0.104, 0.064], [0.4, 0.071, -0.079, 0.052], [0.45, 0.049, -0.06, 0.038], [0.485, 0.024, -0.043, 0.022], [0.502, -0.002, -0.026, 0.005],
+];
+const MENHADEN = [
+  [-0.395, 0.008, -0.008, 0.002], [-0.37, 0.021, -0.021, 0.006], [-0.29, 0.036, -0.041, 0.012], [-0.15, 0.084, -0.102, 0.026], [0, 0.124, -0.152, 0.038], [0.14, 0.134, -0.164, 0.043], [0.27, 0.117, -0.14, 0.043],
+  [0.37, 0.089, -0.1, 0.037], [0.44, 0.06, -0.068, 0.027], [0.482, 0.028, -0.038, 0.015], [0.5, 0.0, -0.014, 0.004],
+];
+const LANTERN = [
+  [-0.395, 0.008, -0.008, 0.002], [-0.37, 0.022, -0.022, 0.008], [-0.28, 0.032, -0.033, 0.014], [-0.12, 0.058, -0.063, 0.028], [0.05, 0.082, -0.088, 0.04], [0.2, 0.098, -0.102, 0.05], [0.32, 0.1, -0.1, 0.055],
+  [0.41, 0.082, -0.081, 0.049], [0.462, 0.054, -0.056, 0.036], [0.49, 0.024, -0.034, 0.018], [0.502, -0.002, -0.018, 0.005],
+];
+const lobe = (u, k = 0.5) => Math.sin(Math.PI * u ** k) ** 0.7; // a rounded fin edge, fullest near the front
+
+function fishBody(keys, rows, seg) {
+  const at = curve(keys), a = keys[0][0], b = keys[keys.length - 1][0];
+  // uv.y is the height on the body, from -1 on the belly to 1 on the back.
+  const g = tube(Array.from({ length: rows + 1 }, (_, i) => {
+    const [top, low, wide] = at(mix(a, b, 1 - (1 - i / rows) ** 1.35)), x = mix(a, b, 1 - (1 - i / rows) ** 1.35);
+    return Array.from({ length: seg }, (_, j) => { const q = (j / seg) * TAU, s = Math.sin(q), c = Math.cos(q); return [x, (top + low) / 2 + s * (top - low) / 2, Math.sign(c) * Math.abs(c) ** 1.12 * wide]; });
+  }), (t, j) => [t, Math.sin(j * TAU)]);
+  return { g, at };
+}
+// Fins along the back and belly start inside the body, so there is never a gap.
+const ridge = (at, x0, x1, tall, lean, n, out, dir = 1, saw = 0) => sheet(n, out, (u, s) => {
+  const x = mix(x0, x1, u), [top, low] = at(x), y = (dir > 0 ? top : low) - dir * 0.012, h = tall(u) * (1 - saw * Math.abs(Math.sin(u * Math.PI * 8.5)));
+  return [x - s * h * lean, y + dir * s * (h + 0.012), 0];
+});
+const pair = (at, x, h, len, wide, down, n) => [1, -1].map((side) => {
+  const [top, low, w] = at(x), y = (top + low) / 2 + h * (top - low) / 2, z = Math.sqrt(1 - h * h) * w * 0.86;
+  return sheet(n, 3, (u, s) => { const k = lobe(u, 0.7) * (0.55 + 0.45 * (1 - u)); return [x - s * len * (0.6 + 0.4 * k) - (u - 0.5) * 0.012, y + (0.5 - u) * wide * (0.35 + s) - s * down, side * (z + s * len * 0.42 * (0.5 + 0.5 * k))]; });
+});
+const tailFin = (len, spread, fork, n, out) => sheet(n, out, (u, s) => {
+  const k = u * 2 - 1, a = Math.abs(k), l = len * (1 - fork * (1 - a ** 1.5)) * (1 - 0.35 * step(0.86, 1, a) ** 2);
+  return [-0.345 - s * l * (1 - 0.12 * a), -k * 0.022 - k * s * l * spread, 0];
+});
+
+const EYES = { bass: [0.392, 0.02, 0.0175], menhaden: [0.402, 0.008, 0.0195], lantern: [0.392, 0.016, 0.04] };
+function eyes(at, [x, y, r]) {
+  const [top, low, w] = at(x), z = Math.sqrt(1 - ((y - (top + low) / 2) / ((top - low) / 2)) ** 2) ** 1.12 * w;
+  return [1, -1].map((s) => bead(x, y, s * (z - r * 0.2), r, 0.5));
+}
+
+export function fishGeometry(kind, detail = 2) {
+  const n = [6, 12, 18][detail], out = [1, 3, 5][detail], [rows, seg] = [[9, 8], [16, 12], [30, 18]][detail];
+  const { g, at } = fishBody({ bass: BASS, menhaden: MENHADEN, lantern: LANTERN }[kind], rows, seg), parts = [g];
+  if (kind === 'bass') {
+    parts.push(ridge(at, 0.15, -0.055, (u) => 0.082 * lobe(u, 0.62), 0.35, detail === 2 ? 34 : n, out, 1, 0.24), ridge(at, -0.085, -0.235, (u) => 0.074 * lobe(u, 0.42) * (1 - 0.35 * u), 0.55, n, out),
+      ridge(at, -0.1, -0.225, (u) => 0.068 * lobe(u, 0.42), 0.6, n, out, -1), tailFin(0.175, 0.62, 0.34, n * 2, out), ...pair(at, 0.245, -0.25, 0.12, 0.05, 0.03, n), ...pair(at, 0.16, -0.9, 0.085, 0.04, 0.045, n));
+  } else if (kind === 'menhaden') {
+    parts.push(tailFin(0.17, 0.72, 0.6, detail ? n * 2 : 8, out), ridge(at, 0.06, -0.09, (u) => 0.07 * lobe(u, 0.4) * (1 - 0.45 * u), 0.5, detail ? n : 3, out));
+    if (detail) parts.push(ridge(at, -0.11, -0.27, (u) => 0.034 * lobe(u, 0.35), 0.5, n, out, -1), ...pair(at, 0.27, -0.55, 0.095, 0.034, 0.03, n), ...pair(at, 0.08, -0.93, 0.04, 0.022, 0.02, n));
+  } else {
+    parts.push(tailFin(0.15, 0.7, 0.5, n * 2, out), ridge(at, 0.08, -0.08, (u) => 0.075 * lobe(u, 0.45), 0.5, n, out), ridge(at, -0.2, -0.23, (u) => 0.03 * lobe(u), 1.0, 4, 2),
+      ridge(at, -0.03, -0.2, (u) => 0.055 * lobe(u, 0.42), 0.5, n, out, -1), ...pair(at, 0.24, -0.35, 0.09, 0.03, 0.02, n));
+  }
+  if (detail) parts.push(...eyes(at, EYES[kind]));
+  return merge(parts);
+}
+
+const COATS = {
+  bass: { back: '#33463a', side: '#c3c8b0', belly: '#f1f0e4', gill: [0.3, 0.085], silver: 0.42 },
+  menhaden: { back: '#2f565c', side: '#c3d2c6', belly: '#eef4ec', gill: [0.305, 0.09], silver: 0.62 },
+  lantern: { back: '#122029', side: '#31454e', belly: '#48616a', gill: [0.29, 0.08], silver: 0.34 },
+};
+export function fishMaterial(kind) {
+  const { gill, silver, ...coat } = COATS[kind], [ex, ey, er] = EYES[kind], f = (v) => v.toFixed(4);
+  return animal({
+    key: kind, ...coat,
+    skin: /* glsl */ `
+      float px = fwidth(vL.x); // how much of the fish one pixel covers: fine detail stops where it would only shimmer
+      if (vPart.x < 1.5) {
+        float h = vPart.y; vec4 big = grain(vL * vec3(9.0, 14.0, 9.0));
+        c = mix(uSide, uBack, smoothstep(0.25, 0.8, h + (big.w - 0.5) * 0.25)); c = mix(c, uBelly, smoothstep(-0.2, -0.75, h));
+        // Overlapping scales, each catching the light a little differently.
+        vec2 lap = scales(vec2(vL.x * 66.0, vL.y * 56.0)); float sp = lap.x;
+        float fine = smoothstep(0.011, 0.004, px) * smoothstep(${f(gill[0] - 0.005)}, ${f(gill[0] - 0.05)}, vL.x);
+        c *= 1.0 - 0.42 * lap.y * fine; c *= 1.0 + (sp - 0.5) * 0.16 * fine; bump = vec3((sp - 0.5) * 0.2 * fine + big.x * 0.04, (fract(sp * 7.3) - 0.5) * 0.2 * fine, 0.0);
+        c *= 1.0 + 1.1 * smoothstep(-0.1, -0.8, h); // light bounced up from below keeps the belly white
+        rough = 0.3 + 0.3 * big.w + 0.15 * sp * fine; silver = ${f(silver)} * smoothstep(0.85, 0.35, h) * smoothstep(-0.95, -0.45, h) * (0.75 + 0.5 * sp * fine) * (1.0 - 0.35 * lap.y * fine);
+        ${kind === 'bass' ? /* glsl */ `
+        // Seven dark stripes, broken here and there below the middle.
+        float s = h * 4.6 + 0.35, line = smoothstep(0.24, 0.1, abs(fract(s) - 0.5)) * smoothstep(-0.52, -0.4, h) * smoothstep(0.92, 0.7, h) * smoothstep(0.375, 0.3, vL.x) * smoothstep(-0.36, -0.28, vL.x);
+        float cut = vnoise(vec2(vL.x * 17.0 + floor(s) * 7.0, floor(s) * 3.0)); line *= mix(1.0, smoothstep(0.3, 0.42, cut), smoothstep(0.35, -0.2, h));
+        c = mix(c, vec3(0.03, 0.045, 0.04), line * 0.88); silver *= 1.0 - line;` : ''}
+        ${kind === 'menhaden' ? /* glsl */ `
+        float dot1 = smoothstep(0.021, 0.013, length((vL.xy - vec2(0.225, 0.03)) * vec2(1.0, 0.85)));
+        for (int i = 0; i < 4; i++) { float a = float(i); dot1 = max(dot1, 0.55 * smoothstep(0.011, 0.005, length(vL.xy - vec2(0.15 - a * 0.055, 0.032 + 0.017 * sin(a * 2.4))))); }
+        c = mix(c, vec3(0.025, 0.05, 0.055), dot1 * 0.9); silver *= 1.0 - dot1;` : ''}
+        // Gill cover, cheek and mouth.
+        vec2 g = vL.xy - vec2(${f(gill[0] + gill[1] * 0.72)}, -0.012); float edge = length(g * vec2(1.0, 0.8)) - ${f(gill[1])}, back = smoothstep(0.1, -0.35, g.x / ${f(gill[1])});
+        float slit = smoothstep(0.005, 0.001, abs(edge)) * back; shade *= 1.0 - 0.62 * slit; shade *= 1.0 - 0.28 * back * smoothstep(0.03, 0.0, edge) * step(0.0, edge); bump.x -= 0.4 * back * smoothstep(0.014, 0.0, abs(edge + 0.007));
+        vec2 m0 = vec2(0.505, ${kind === 'bass' ? '-0.022' : '-0.012'}), m1 = vec2(${kind === 'lantern' ? '0.4, -0.045' : kind === 'bass' ? '0.418, -0.046' : '0.45, -0.034'}), ba = m1 - m0; float t = clamp(dot(vL.xy - m0, ba) / dot(ba, ba), 0.0, 1.0);
+        shade *= 1.0 - 0.8 * smoothstep(0.0045, 0.0012, length(vL.xy - m0 - ba * t));
+        shade *= 1.0 - 0.5 * smoothstep(0.006, 0.0, abs(length(vL.xy - vec2(${f(ex)}, ${f(ey)})) - ${f(er * 1.1)}));
+        ${kind === 'lantern' ? /* glsl */ `
+        // Lights along the belly, one by one, with a few higher on the side.
+        float tall = abs(vL.y / (abs(h) > 0.1 ? h : 0.1)), dim = exp(-max(length(vW - uCam) - 11.0, 0.0) * 0.07);
+        vec2 a1 = vec2((fract(vL.x / 0.052) - 0.5) * 0.052, (h + 0.72) * tall), a2 = vec2((fract(vL.x / 0.104 + 0.3) - 0.5) * 0.104, (h + 0.32) * tall);
+        float on1 = step(abs(vL.x - a1.x - 0.02), 0.32) * smoothstep(-0.3, -0.4, h), on2 = step(abs(vL.x - a2.x + 0.02), 0.24) * smoothstep(-0.1, -0.16, h);
+        float lit = max(smoothstep(0.0105, 0.0045, length(a1)) * on1, smoothstep(0.0085, 0.0035, length(a2)) * on2), halo = max(exp(-dot(a1, a1) * 5200.0) * on1, 0.6 * exp(-dot(a2, a2) * 6000.0) * on2);
+        own = vec3(0.45, 1.0, 0.86) * (lit * 1.7 + halo * 0.5) * dim;` : ''}
+      } else if (vPart.x < 3.5) {
+        // Fins: faint rays in a thin, clear skin.
+        float s = vPart.x - 2.0, ray = smoothstep(0.25, 0.75, 0.5 + 0.5 * cos(vPart.y * ${kind === 'bass' ? '88.0' : '106.0'})) * smoothstep(0.014, 0.005, px);
+        c = mix(uSide, uBack, 0.55) * (1.0 - 0.4 * ray); thin = 1.3; rough = 0.45; alpha *= mix(0.95, 0.5 + 0.3 * ray, smoothstep(0.05, 0.5, s)) * smoothstep(1.0, 0.94, s);
+        shade = mix(0.6, 1.0, smoothstep(0.0, 0.25, s));
+      } else {
+        vec2 e = (vL.xy - vec2(${f(ex)}, ${f(ey)})) / ${f(er)}; float r = length(e);
+        c = mix(${kind === 'lantern' ? 'vec3(0.1, 0.16, 0.17)' : 'vec3(0.62, 0.56, 0.36)'} * (0.7 + 0.3 * r), vec3(0.004), smoothstep(${kind === 'lantern' ? '0.72, 0.62' : '0.58, 0.48'}, r)); c *= 1.0 - 0.7 * smoothstep(0.82, 1.0, r); rough = 0.03;
+        own = vec3(0.85, 1.0, 0.95) * min(uLight + uLamp, 1.0) * smoothstep(0.24, 0.12, length(e - vec2(0.16, 0.26))) * exp(-length(vW - uCam) * 0.04);
+      }
+      own *= vShow;`,
+  });
+}
+
+// The light version, for the hundreds that spell a word. Everything is painted straight on a simple body.
+export const spellerMaterial = () => animal({
+  key: 'speller', back: '#8fc0b4', side: '#e6f5ec', belly: '#ffffff', density: 0.03,
+  skin: /* glsl */ `
+    if (vPart.x < 1.5) {
+      float h = vPart.y; c = mix(uSide, uBack, smoothstep(0.35, 0.95, h) * 0.8); rough = 0.4;
+      c *= 1.0 - 0.45 * smoothstep(0.012, 0.0, abs(length((vL.xy - vec2(0.37, -0.012)) * vec2(1.0, 0.8)) - 0.09)) * step(vL.x, 0.36);
+      c = mix(c, vec3(0.02, 0.05, 0.05), smoothstep(0.027, 0.018, length(vL.xy - vec2(0.402, 0.008))));
+    } else { c = mix(uSide, uBack, 0.35); thin = 0.5; alpha *= 0.92; }`,
 });
