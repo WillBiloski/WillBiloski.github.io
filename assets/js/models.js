@@ -98,7 +98,7 @@ function texture(w, h, draw, color = true) {
   return t;
 }
 
-const std = (o) => wet(new MeshStandardMaterial(o));
+const std = (o, extra) => wet(new MeshStandardMaterial(o), undefined, extra);
 const mesh = (g, m, p = [0, 0, 0], r = [0, 0, 0], s) => {
   const o = new Mesh(g, m);
   o.position.set(...p); o.rotation.set(...r);
@@ -120,7 +120,16 @@ export function makeDiver() {
 
   const suit = std({ color: '#c0a06a', roughness: 0.92, bumpMap: weave, bumpScale: 0.9 });
   const rubber = std({ color: '#7d2a1f', roughness: 0.62 });
-  const copper = std({ color: '#d27a45', metalness: 1, roughness: 0.3 });
+  // Copper that has seen some dives: unevenly polished, with a little green where the salt got in.
+  const copper = std({ color: '#d27a45', metalness: 1, roughness: 0.3 }, {
+    key: 'copper',
+    surface: /* glsl */ `
+      float wear = grain(vObj * 9.0).w * 0.6 + grain(vObj * 24.0 + 5.0).w * 0.4;
+      float patina = smoothstep(0.55, 0.78, grain(vObj * 5.0 + 11.0).w * 0.6 + wear * 0.4) * 0.45;
+      roughnessFactor = clamp(roughnessFactor + (wear - 0.5) * 0.34 + patina * 0.35, 0.16, 0.8);
+      metalnessFactor *= 1.0 - patina * 0.6;
+      diffuseColor.rgb = mix(diffuseColor.rgb * (0.88 + wear * 0.24), vec3(0.17, 0.4, 0.31), patina);`,
+  });
   const brass = std({ color: '#e2ad4e', metalness: 1, roughness: 0.28 });
   const lead = std({ color: '#6b7073', metalness: 0.75, roughness: 0.5 });
   const leather = std({ color: '#5a2f1b', roughness: 0.75 });
@@ -652,21 +661,69 @@ export function makeSeabed(floorY) {
   const H = (x, z) => bump(x, z) * Math.min(1, Math.max(0, (Math.hypot(x * 0.6, z) - 2.4) / 6)) * Math.min(1, Math.max(0, (1.5 - z) / 5)) + ripple(x, z) + Math.max(0, -z - 5) * 0.05;
   for (let i = 0; i < p.count; i++) p.setY(i, H(p.getX(i), p.getZ(i) - 11));
   geo.computeVertexNormals();
-  const sand = mesh(geo, std({ color: '#d9c3a0', roughness: 1 }), [0, floorY, -11]);
+  // Soft dark spots where things meet the sand: x, z, radius and strength for each.
+  const spots = new Float32Array(18 * 4), spot = (i, x, z, r, k) => spots.set([x, z, r, k], i * 4);
+  const sand = mesh(geo, std({ color: '#d9c3a0', roughness: 1 }, {
+    key: 'sand', uniforms: { uSpots: { value: spots } },
+    pars: 'uniform vec4 uSpots[18];',
+    surface: /* glsl */ `
+      vec2 sp = vWorldP.xz;
+      float px = max(length(dFdx(sp)), length(dFdy(sp)));
+      vec4 drift = grain(vec3(sp * 0.7, 1.0)), fine = grain(vec3(sp * 16.0, 2.0)), speck = grain(vec3(sp * 48.0, 3.0));
+      // Two ripples for each one in the mesh, with sharper crests and a bit of wander.
+      float wave = 2.0 * (sp.y * 7.5 + sin(sp.x * 0.8) * 1.6 + sp.x * 0.6) + drift.w * 5.0;
+      float crest = exp(sin(wave) - 1.0), calm = (1.0 - smoothstep(0.1, 0.3, px)) * (0.35 + 0.9 * drift.w);
+      float near = 1.0 - smoothstep(0.02, 0.07, px);
+      vec2 slope = (2.0 * vec2(cos(sp.x * 0.8) * 1.28 + 0.6, 7.5) + drift.xy * 3.5) * cos(wave) * crest * 0.045 * calm
+        + (fine.xy * 0.1 + speck.xy * 0.12) * near;
+      diffuseColor.rgb *= 0.9 + 0.2 * drift.w + (crest - 0.45) * 0.3 * calm + ((speck.w - 0.5) * 0.24 + (fine.w - 0.5) * 0.05) * near;
+      roughnessFactor *= 0.82 + 0.18 * fine.w;
+      for (int i = 0; i < 18; i++) {
+        float d = length(sp - uSpots[i].xy) / max(uSpots[i].z, 0.01);
+        diffuseColor.rgb *= 1.0 - uSpots[i].w * (1.0 - smoothstep(0.4, 1.9, d));
+      }`,
+    normal: 'normal = normalize(normal - (viewMatrix * vec4(slope.x, 0.0, slope.y, 0.0)).xyz);',
+  }), [0, floorY, -11]);
   g.add(sand);
 
   const rockGeo = (seed) => {
-    const r = new IcosahedronGeometry(1, 5), q = r.attributes.position, v = new Vector3();
+    const r = new IcosahedronGeometry(1, 8), q = r.attributes.position, m = r.attributes.normal;
+    const v = new Vector3(), a = new Vector3(), b = new Vector3(), up = new Vector3(0, 1, 0), side = new Vector3(1, 0, 0);
+    const lump = (o) => {
+      const { x, y, z } = o.normalize();
+      const n = 0.82 + 0.2 * Math.sin(x * 3.1 + seed) * Math.cos(y * 2.7 + seed * 2) + 0.1 * Math.sin(z * 6.3 + x * 4.1 + seed) + 0.035 * Math.sin(y * 17 + x * 13 + seed);
+      return o.set(x * n, y * n * 0.74, z * n);
+    };
     for (let i = 0; i < q.count; i++) {
       v.fromBufferAttribute(q, i).normalize();
-      const n = 0.82 + 0.2 * Math.sin(v.x * 3.1 + seed) * Math.cos(v.y * 2.7 + seed * 2) + 0.1 * Math.sin(v.z * 6.3 + v.x * 4.1 + seed) + 0.035 * Math.sin(v.y * 17 + v.x * 13 + seed);
-      q.setXYZ(i, v.x * n, v.y * n * 0.74, v.z * n);
+      // Neighbouring faces share no points, so the smooth normal comes from the shape itself: two small steps along it.
+      a.crossVectors(v, Math.abs(v.y) < 0.9 ? up : side).normalize(); b.crossVectors(v, a);
+      a.multiplyScalar(0.02).add(v); b.multiplyScalar(0.02).add(v);
+      lump(a); lump(b); lump(v); a.sub(v).cross(b.sub(v)).normalize();
+      if (a.dot(v) < 0) a.negate();
+      q.setXYZ(i, v.x, v.y, v.z); m.setXYZ(i, a.x, a.y, a.z);
     }
-    r.computeVertexNormals(); return r;
+    return r;
   };
-  const rock = std({ color: '#6f6a66', roughness: 0.95, flatShading: true });
+  const rock = std({ color: '#6f6a66', roughness: 0.95 }, {
+    key: 'rock',
+    pars: 'uniform mat3 normalMatrix;',
+    surface: /* glsl */ `
+      float fade = 1.0 - smoothstep(0.02, 0.06, max(length(dFdx(vObj)), length(dFdy(vObj))));
+      vec4 big = grain(vObj * 2.1), mid = grain(vObj * 5.7 + 3.0), small = grain(vObj * 19.0 + 7.0);
+      diffuseColor.rgb *= 0.62 + big.w * 0.34 + mid.w * 0.3 + (small.w - 0.5) * 0.3 * fade;
+      diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.82, 1.06, 0.88), smoothstep(0.5, 0.75, big.w));
+      // Darker towards the sand it sits in.
+      diffuseColor.rgb *= mix(0.5, 1.0, smoothstep(0.0, 0.55, vWorldP.y - uFloorY));
+      roughnessFactor *= 0.84 + 0.16 * mid.w;`,
+    normal: /* glsl */ `
+      vec3 dent = normalMatrix * (big.xyz * 0.16 + mid.xyz * 0.24 + small.xyz * 0.2 * fade) / length(normalMatrix[0]);
+      normal = normalize(normal - dent + normal * dot(normal, dent));`,
+  });
   const rocks = [[-6.6, -4.5, 1.7, 1], [-5.0, -3.4, 0.8, 2], [6.8, -5.5, 2.3, 3], [5.0, -3.8, 0.9, 4], [8.6, -3, 1.2, 5], [-9.5, -7, 2.8, 6], [2.6, -9, 1.6, 7], [-2.4, -8, 0.9, 8], [3.9, -2.6, 0.34, 9], [-3.7, -2.2, 0.28, 10]];
-  rocks.forEach(([x, z, s, sd]) => g.add(mesh(rockGeo(sd), rock, [x, floorY + H(x, z) + s * 0.24, z], [0, sd, 0], s)));
+  rocks.forEach(([x, z, s, sd], i) => {
+    g.add(mesh(rockGeo(sd), rock, [x, floorY + H(x, z) + s * 0.24, z], [0, sd, 0], s)); spot(i, x, z, s * 0.94, 0.8);
+  });
 
   // Starfish and a few anemone stalks.
   const star = std({ color: '#d5532f', roughness: 0.8 });
@@ -675,7 +732,7 @@ export function makeSeabed(floorY) {
     for (let i = 0; i < 5; i++) { const a = new Group(); a.rotation.y = (i / 5) * TAU; a.add(mesh(loft([{ x: 0, h: 0.07, w: 0.09 }, { x: 0.2, h: 0.045, w: 0.055 }, { x: 0.36, h: 0.012, w: 0.018 }], 10), star)); o.add(a); }
     o.scale.setScalar(s); g.add(o);
   };
-  starfish(1.55, -0.2, 0.62, 0.4); starfish(-4.4, -1.2, 0.8, 1.3); starfish(5.2, -1.4, 0.7, 2.2);
+  [[1.55, -0.2, 0.62, 0.4], [-4.4, -1.2, 0.8, 1.3], [5.2, -1.4, 0.7, 2.2]].forEach((o, i) => { starfish(...o); spot(10 + i, o[0], o[1], o[2] * 0.36, 0.55); });
 
   // A bottle with a note inside, half sunk in the sand.
   const bottle = new Group();
@@ -688,6 +745,13 @@ export function makeSeabed(floorY) {
   bottle.add(mesh(new TorusGeometry(0.057, 0.008, 8, 20), std({ color: '#d5301f', roughness: 0.7 }), [0.02, 0.27, 0.01], [Math.PI / 2 + 0.1, 0.12, 0]));
   bottle.rotation.set(0.25, 0.3, -1.05); bottle.scale.setScalar(1.15);
   g.add(bottle);
-  g.userData = { bottle, glass, sand, height: H };
+  // Moves the bottle, and the dark spots under it: strong where it is sunk, gone where the neck lifts clear.
+  const place = (x, y, z) => {
+    bottle.position.set(x, y, z); bottle.updateMatrix();
+    for (let i = 0; i < 3; i++) { const v = new Vector3(0, 0.08 + i * 0.22, 0).applyMatrix4(bottle.matrix); spot(13 + i, v.x, v.z + 0.03, 0.2, Math.max(0, 0.62 - v.y * 1.1)); }
+  };
+  // The same under each boot, fading as it lifts.
+  const tread = (i, x, y, z) => spot(16 + i, x, z, 0.21, 0.8 * Math.max(0, 1 - Math.max(0, y - 0.04) / 0.45));
+  g.userData = { bottle, glass, sand, height: H, place, tread };
   return g;
 }

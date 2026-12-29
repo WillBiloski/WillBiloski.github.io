@@ -47,6 +47,17 @@ export const seaChunk = /* glsl */ `
     for (int i = 0; i < 4; i++) { s += a * vnoise(p); p = p * 2.03 + 17.1; a *= 0.5; }
     return s;
   }
+  // The same kind of noise in 3D: its slope in xyz, its height in w.
+  vec4 grain(vec3 p) {
+    vec3 i = floor(p), f = fract(p), u = f * f * (3.0 - 2.0 * f), d = 6.0 * f * (1.0 - f);
+    vec2 lo = i.xy + i.z * vec2(37.0, 17.0), hi = lo + vec2(37.0, 17.0), x = vec2(1, 0), y = vec2(0, 1);
+    float a = hash21(lo), b = hash21(lo + x), c = hash21(lo + y), e = hash21(hi);
+    float k1 = b - a, k2 = c - a, k3 = e - a, k4 = a - b - c + hash21(lo + 1.0);
+    float g = hash21(hi + y), h = hash21(hi + x), k5 = a - c - e + g, k6 = a - b - e + h;
+    float k7 = b + c + e - a - hash21(lo + 1.0) - h - g + hash21(hi + 1.0);
+    return vec4(d * (vec3(k1, k2, k3) + u.yzx * vec3(k4, k5, k6) + u.zxy * vec3(k6, k4, k5) + k7 * u.yzx * u.zxy),
+      a + k1 * u.x + k2 * u.y + k3 * u.z + k4 * u.x * u.y + k5 * u.y * u.z + k6 * u.z * u.x + k7 * u.x * u.y * u.z);
+  }
   float waterline(float x) {
     return 0.07 * sin(x * 0.9 + uTime * 0.9) + 0.045 * sin(x * 2.1 - uTime * 1.3) + 0.02 * sin(x * 5.3 + uTime * 2.1);
   }
@@ -81,25 +92,29 @@ export const seaChunk = /* glsl */ `
   }
 `;
 
-// Makes a built-in material fade into the water.
-export function wet(material, density = 0.075) {
+// Makes a built-in material fade into the water. `extra` adds surface detail: GLSL for its colour and
+// roughness, then its normal, with a key of its own so no other material picks up the same shader.
+export function wet(material, density = 0.075, { key = '', uniforms = {}, pars = '', surface = '', normal = '' } = {}) {
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, shared);
+    Object.assign(shader.uniforms, shared, uniforms);
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vWorldP;')
+      .replace('#include <common>', '#include <common>\nvarying vec3 vWorldP, vObj;')
       .replace('#include <project_vertex>', `#include <project_vertex>
         vec4 wpos = vec4(transformed, 1.0);
         #ifdef USE_INSTANCING
           wpos = instanceMatrix * wpos;
         #endif
-        vWorldP = (modelMatrix * wpos).xyz;`);
+        vWorldP = (modelMatrix * wpos).xyz;
+        vObj = position * length(modelMatrix[0].xyz);`);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 vWorldP;\n${seaChunk}`)
+      .replace('#include <common>', `#include <common>\nvarying vec3 vWorldP, vObj;\n${seaChunk}${pars}`)
+      .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>\n${surface}`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${normal}`)
       .replace('#include <opaque_fragment>', `#include <opaque_fragment>
         gl_FragColor.rgb *= 1.0 + caustics(vWorldP, transformNormalByInverseViewMatrix(normal, viewMatrix));
         gl_FragColor.rgb = submerge(gl_FragColor.rgb, vWorldP, ${density.toFixed(4)});`);
   };
-  material.customProgramCacheKey = () => `wet${density}`;
+  material.customProgramCacheKey = () => `wet${density}${key}`;
   return material;
 }
 

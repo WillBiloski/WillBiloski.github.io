@@ -171,7 +171,7 @@ export function createScene(canvas, { small, still }) {
     ctx.floorY = end.y - v * (L.wide ? 0.33 : 0.37);
     shared.uFloorY.value = ctx.floorY;
     seabed.position.y = ctx.floorY;
-    seabed.userData.bottle.position.set(L.wide ? 0.3 : -0.5, 0.14, L.wide ? 1.15 : 0.7);
+    seabed.userData.place(L.wide ? 0.3 : -0.5, 0.07, L.wide ? 1.15 : 0.7);
     const s = L.wide ? 1 : 0.6;
     boat.group.scale.setScalar(s);
     boat.group.position.set(L.wide ? Math.min(2.7, 7.7 * camera.aspect * 0.24) : 0.68, 0, -0.6);
@@ -392,6 +392,9 @@ export function createScene(canvas, { small, still }) {
     passers.light(0.25 + 0.95 * day); school.mat.uniforms.uLight.value = 1.05; giants.light(0.3 + 0.8 * day);
 
     seabed.visible = cam.y - ctx.visH < ctx.floorY + 6;
+    if (seabed.visible) [diver.joints.LL, diver.joints.RL].forEach((leg, i) => {
+      tmp.set(0, -0.13, 0.07).applyMatrix4(leg.ankle.matrixWorld); seabed.userData.tread(i, tmp.x, tmp.y - ctx.floorY, tmp.z);
+    });
     drawHose();
     // Shadows fade out before the boat leaves the frame, then stop updating.
     const boatShade = smooth(-ctx.visH * 0.7, -ctx.visH * 0.2, cam.y), lampShade = seabed.visible ? lamp : 0;
