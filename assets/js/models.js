@@ -519,6 +519,7 @@ export function fishMaterial({ stripes = 0, glow = 0, vertical = 0, back = '#3c5
         vec3 col = c * (0.22 + 0.72 * top) * uLight + vec3(0.8, 1.0, 0.92) * spec * 0.7 * uLight;
         float ld = length(vW - uLampPos);
         col += c * vec3(1.0, 0.78, 0.5) * uLamp * 1.5 * exp(-ld * 0.6);
+        col *= 1.0 + caustics(vW, n);
         col = submerge(col, vW, uDensity);
         if (uGlow > 0.0) {
           float dots = smoothstep(0.35, 0.9, sin(vL.x * 62.0)) * smoothstep(0.022, 0.006, abs(vL.y + 0.042)) * smoothstep(0.4, 0.3, abs(vL.x));

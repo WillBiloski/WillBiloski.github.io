@@ -66,6 +66,19 @@ export const seaChunk = /* glsl */ `
     tint = mix(tint, vec3(1.08, 0.98, 0.9), uLamp * exp(-length(wp - uLampPos) * 0.16));
     return mix(col * tint, waterColor(wp.y), 1.0 - exp(-dist * density));
   }
+  // Bright net of light, on the underside of the surface and on whatever swims below it.
+  float net(vec2 p) {
+    float a = abs(vnoise(p + uTime * 0.25) - 0.5);
+    float b = abs(vnoise(p * 1.7 - uTime * 0.2 + 9.0) - 0.5);
+    return pow(1.0 - min(a + b, 1.0), 7.0);
+  }
+  // Extra light the net throws down: strongest on top faces near the surface, gone by about 60 ft.
+  vec3 caustics(vec3 wp, vec3 n) {
+    float d = -wp.y;
+    if (d < 0.0 || d > 18.0) return vec3(0.0);
+    float k = smoothstep(0.0, 0.5, d) * pow(1.0 - d / 18.0, 2.0) * smoothstep(-0.5, 0.7, n.y);
+    return vec3(1.0, 1.15, 0.95) * pow(net((wp.xz - wp.y * vec2(0.32, 1.1)) * 2.9), 0.7) * k * 2.2;
+  }
 `;
 
 // Makes a built-in material fade into the water.
@@ -83,6 +96,7 @@ export function wet(material, density = 0.075) {
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\nvarying vec3 vWorldP;\n${seaChunk}`)
       .replace('#include <opaque_fragment>', `#include <opaque_fragment>
+        gl_FragColor.rgb *= 1.0 + caustics(vWorldP, transformNormalByInverseViewMatrix(normal, viewMatrix));
         gl_FragColor.rgb = submerge(gl_FragColor.rgb, vWorldP, ${density.toFixed(4)});`);
   };
   material.customProgramCacheKey = () => `wet${density}`;
@@ -133,13 +147,6 @@ export function makeSea() {
         return vnoise(p * 1.3 + vec2(t * 0.35, t * 0.2)) * 0.6
              + vnoise(p * 3.1 - vec2(t * 0.4, t * 0.55)) * 0.28
              + vnoise(p * 7.0 + vec2(-t * 0.9, t * 0.6)) * 0.12;
-      }
-
-      // Bright net of light, used on the underside of the surface.
-      float net(vec2 p) {
-        float a = abs(vnoise(p + uTime * 0.25) - 0.5);
-        float b = abs(vnoise(p * 1.7 - uTime * 0.2 + 9.0) - 0.5);
-        return pow(1.0 - min(a + b, 1.0), 7.0);
       }
 
       void writeDepth(vec3 p) {
