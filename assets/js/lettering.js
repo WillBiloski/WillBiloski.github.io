@@ -31,9 +31,9 @@ function* depths(ink, w, h) {
 }
 
 // Lines that run a set distance inside the edge of the letters, each a closed loop of points.
-function insets(d, w, h, r) {
+function* insets(d, w, h, r) {
   const loops = [], seen = new Uint8Array(w * h), at = (x, y) => d[y * w + x] - r;
-  for (let y0 = 1; y0 < h - 2; y0++) for (let x0 = 1; x0 < w - 2; x0++) {
+  for (let y0 = 1; y0 < h - 2; y0++) { if (y0 % 160 === 0) yield; for (let x0 = 1; x0 < w - 2; x0++) {
     if (seen[y0 * w + x0] || at(x0, y0) > 0 === at(x0, y0 + 1) > 0) continue;
     // Walk from square to square, keeping the ink on the right.
     let x = x0, y = y0, side = 3; const loop = [];
@@ -48,7 +48,7 @@ function insets(d, w, h, r) {
       if ((x === x0 && y === y0 && n > 1) || x < 0 || y < 0 || x > w - 2 || y > h - 2) break;
     }
     if (loop.length > 3) loops.push(loop);
-  }
+  } }
   return loops;
 }
 
@@ -81,14 +81,13 @@ function* shoal(d, w, h, len, vary, rnd) {
     return true;
   };
   const put = (x, y, edge) => { const c = ((y / cell) | 0) * gw + ((x / cell) | 0); next.push(grid[c]); grid[c] = pts.length; pts.push([x, y, edge]); };
-  for (const loop of insets(d, w, h, len * 0.44)) along(loop, len * (0.86 + 0.14 * vary), vary, rnd, (x, y) => { if (free(x, y, len * 0.66)) put(x, y, 1); });
-  yield;
+  for (const loop of yield* insets(d, w, h, len * 0.44)) { along(loop, len * (0.86 + 0.14 * vary), vary, rnd, (x, y) => { if (free(x, y, len * 0.66)) put(x, y, 1); }); yield; }
   // Then every other spot, in no particular order, wherever there is still room. A second pass plugs the last small holes.
   const spots = [], step = Math.max(1, Math.round(len * 0.16));
   for (let y = step; y < h; y += step) for (let x = step; x < w; x += step) if (d[y * w + x] > len * 0.3) spots.push(y * w + x);
   for (let i = spots.length - 1; i > 0; i--) { const j = (rnd() * (i + 1)) | 0, t = spots[i]; spots[i] = spots[j]; spots[j] = t; }
   for (const [deep, room] of [[0.5, 0.86], [0.3, 0.7]]) for (let i = 0; i < spots.length; i++) {
-    const s = spots[i]; if (i % 4096 === 4095) yield; if (d[s] < len * deep) continue;
+    const s = spots[i]; if (i % 1500 === 1499) yield; if (d[s] < len * deep) continue;
     const x = (s % w) + (rnd() - 0.5) * step, y = ((s / w) | 0) + (rnd() - 0.5) * step;
     if (free(x, y, len * room)) put(x, y, d[s] < len * 0.5 ? 2 : 0);
   }

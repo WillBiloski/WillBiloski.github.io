@@ -136,6 +136,7 @@ export class SpellingSchool {
   key(word) { return `${word}|${this.tall.toFixed(3)}|${this.face}`; }
   // Works on the next word for a few milliseconds. Returns false once they are all done.
   work(ms) {
+    if (!this.face) return false;
     const end = performance.now() + ms;
     do {
       if (!this.job) {
@@ -162,7 +163,6 @@ export class SpellingSchool {
   }
   update(dt, t, ctx) {
     const { visW, visH, camY } = ctx, s = ctx.school;
-    if (!ctx.still) this.work(2);
     if (!s.near) {
       if (!this.asleep) { this.shoal.mesh.visible = false; this.asleep = true; this.now = null; }
       return;

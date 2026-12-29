@@ -427,6 +427,9 @@ export function createScene(canvas, { small, still }) {
     if (spell.near) { q.x = spell.x; q.y = spell.y; q.w = spell.w; q.h = spell.h; }
     sea.material.uniforms.uWordOn.value = q.on; sea.material.uniforms.uWord.value.set([q.x / ctx.visW * 2, q.y / ctx.visH * 2, q.w / ctx.visW * 1.15, q.h / ctx.visH * 1.3]);
     school.mat.uniforms.uLight.value = 1.05 + 0.5 * q.on;
+    // Get the letters ready while he waits on deck or once he is well under, never during the jump.
+    if (!still && (s > JUMP.settle || (s < 0.004 && s === d.lastS))) school.work(1);
+    d.lastS = s;
     passers.update(dt, time, ctx); school.spell(input.word); school.update(dt, time, ctx); giants.update(dt, time, ctx); bubbles.update(dt, time, ctx); silt.update(dt);
     // The top of the surface is out of sight once the camera goes under.
     const shine = cuts < 1 && boat.group.visible ? smooth(0.04, 0.3, cam.y) : 0;
