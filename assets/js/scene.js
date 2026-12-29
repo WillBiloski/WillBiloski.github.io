@@ -119,7 +119,8 @@ export function createScene(canvas, { small, still }) {
   // The picture keeps smaller copies of itself (1008 blends between them), so where a ripple squeezes it, fine rigging blurs instead of turning to noise.
   const mirror = { target: small ? null : new WebGLRenderTarget(2, 2, { type: HalfFloatType, generateMipmaps: true, minFilter: 1008 }), cam: new PerspectiveCamera(), layer: 1 };
   mirror.cam.layers.set(mirror.layer);
-  for (const g of [boat.group, diver.group, hose, island, sun, back, hemi, lampLight]) g.traverse((o) => o.layers.enable(mirror.layer));
+  // Anything tiny is left out: the ripples blur it away, and each part costs about the same to draw whatever its size.
+  for (const g of [boat.group, diver.group, hose, island, sun, back, hemi, lampLight]) g.traverse((o) => { if (!o.userData.dry && !(o.isMesh && o.geometry.index?.count < 600)) o.layers.enable(mirror.layer); });
   if (mirror.target) sea.material.uniforms.uMirror.value = mirror.target.texture;
   // What to give up on slow machines, in order: 1 the reflection, 2 half the plants and passing fish and some of the splash, 3 the shadows.
   let cuts = small ? 1 : 0, share = 1;

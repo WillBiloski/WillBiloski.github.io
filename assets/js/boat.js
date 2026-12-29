@@ -2,7 +2,7 @@
 // Bow is +x, up is +y, and +z is the side the camera sees. The waterline is y = 0.
 import {
   Group, Mesh, BufferGeometry, Float32BufferAttribute, Vector3, Color, PlaneGeometry, BoxGeometry, CylinderGeometry,
-  SphereGeometry, TorusGeometry, MeshPhysicalMaterial, ShaderMaterial, DoubleSide, RepeatWrapping,
+  SphereGeometry, TorusGeometry, MeshBasicMaterial, ShaderMaterial, DoubleSide, RepeatWrapping,
 } from '../vendor/vendor.js';
 import { shared, wet } from './sea.js';
 import { loft, merge, texture, std, mesh } from './models.js';
@@ -100,6 +100,7 @@ function bake(g) {
   }
   for (const list of sets.values()) {
     const m = new Mesh(merge(list.map((o) => { o.updateMatrix(); return o.geometry.clone().applyMatrix4(o.matrix); })), list[0].material);
+    for (const [name, size] of [['color', 3], ['aFinish', 2]]) if (list[0].geometry.attributes[name]) m.geometry.setAttribute(name, new Float32BufferAttribute(list.flatMap((o) => [...o.geometry.attributes[name].array]), size));
     m.userData.thin = list[0].userData.thin; m.renderOrder = list[0].renderOrder; g.add(m);
   }
 }
@@ -110,7 +111,16 @@ const at0 = 'position / length(modelMatrix[0].xyz)';
 // `small` is the phone version: the same boat, with less in the parts nobody can make out at that size.
 export function makeBoat(small) {
   const g = new Group();
-  const add = (geo, m, p, r, s) => { const o = mesh(geo, m, p, r, s); g.add(o); return o; };
+  // Paint, metal and rope all share one material, `fit`, which reads its colour and finish from the shape itself. Setting up a
+  // material costs more here than drawing the shape does, and there are ten of them, drawn again in shadow and in reflection.
+  const part = (geo, m, p, r, s) => {
+    if (!m.finish) return mesh(geo, m, p, r, s);
+    const n = geo.attributes.position.count, c = new Color(m.color);
+    geo.setAttribute('color', new Float32BufferAttribute(Array.from({ length: n * 3 }, (_, i) => [c.r, c.g, c.b][i % 3]), 3));
+    geo.setAttribute('aFinish', new Float32BufferAttribute(Array.from({ length: n * 2 }, (_, i) => m.finish[i % 2]), 2));
+    return mesh(geo, fit, p, r, s);
+  };
+  const add = (geo, m, p, r, s) => { const o = part(geo, m, p, r, s); g.add(o); return o; };
   const thin = (o) => { o.userData.thin = true; return o; }; // too fine for a clean shadow
   // On a phone: fewer sides and steps in every rope, rail and ring, half-size pictures, and none of the smallest fittings.
   const rod = (pts, r, o = {}) => pipe(pts, r, small ? { ...o, n: Math.max(4, Math.round((o.n ?? 8) * 0.6)), seg: Math.ceil((o.seg ?? 10) / 2) } : o);
@@ -129,17 +139,17 @@ export function makeBoat(small) {
     for (let i = 0; i < 46; i++) { const x = Math.random() * w, l = 30 + Math.random() * 170, k = c.createLinearGradient(0, y(0.9), 0, y(0.9) + l); k.addColorStop(0, 'rgba(110,98,66,.09)'); k.addColorStop(1, 'rgba(92,84,60,0)'); c.fillStyle = k; c.fillRect(x, y(0.9), 3 + Math.random() * 8, l); }
     speck(c, w, h, 9000, '60,60,50', 0.06, 3);
   });
-  const hullMat = wet(new MeshPhysicalMaterial({ map: hullTex, roughness: 0.32, clearcoat: 0.7, clearcoatRoughness: 0.12, side: DoubleSide }), undefined, {
+  const hullMat = std({ map: hullTex, roughness: 0.24, side: DoubleSide }, {
     key: 'hull', at: at0, pars: 'uniform float uGlow;',
     surface: /* glsl */ `
-      float scuff = grain(vObj * 4.0).w * 0.6 + grain(vObj * 15.0 + 3.0).w * 0.4;
+      vec4 g1 = grain(vObj * 4.0), g2 = grain(vObj * 15.0 + 3.0); float scuff = g1.w * 0.6 + g2.w * 0.4;
       // A wet band just above the waterline, lapping up and down, with a little weed where it never dries.
       float damp = smoothstep(0.17, 0.09, vObj.y + (scuff - 0.5) * 0.08 + 0.018 * sin(vObj.x * 2.6 + uTime * 0.8) + 0.012 * sin(vObj.x * 6.1 - uTime * 1.1));
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.07, 0.1, 0.045), smoothstep(0.5, 0.72, scuff) * smoothstep(0.17, 0.1, vObj.y) * smoothstep(-0.02, 0.06, vObj.y) * 0.55);
       diffuseColor.rgb *= (0.95 + 0.1 * scuff) * (1.0 - 0.3 * damp);
       roughnessFactor = mix(roughnessFactor * (0.7 + 0.6 * scuff), 0.08, damp);`,
     normal: /* glsl */ `
-      normal = normalize(normal + (viewMatrix * vec4(grain(vObj * vec3(1.6, 2.6, 2.6)).xyz * 0.012 + grain(vObj * 21.0).xyz * 0.006, 0.0)).xyz);
+      normal = normalize(normal + (viewMatrix * vec4(g1.xyz * 0.01 + g2.xyz * 0.007, 0.0)).xyz);
       // Light thrown up off the ripples, the same net as below the surface, gone by halfway up. Below the surface it plays on her underside too.
       float up = smoothstep(0.52, 0.05, vObj.y);
       if (vWorldP.y > 0.0 && up * uGlow > 0.0) totalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.88, 0.68) * pow(net(vec2(vWorldP.x * 1.5 + vWorldP.y * 0.9, vWorldP.y * 3.4 - uTime * 0.16) * 1.5), 0.8) * up * uGlow * 1.5;
@@ -156,38 +166,40 @@ export function makeBoat(small) {
   const worn = (key, plank, bare, much, extra = '') => ({
     key, at: at0,
     surface: /* glsl */ `
-      float streak = grain(vObj * vec3(2.6, 22.0, 22.0)).w * 0.55 + grain(vObj * vec3(9.0, 58.0, 58.0) + 7.0).w * 0.45;
-      float rub = grain(vObj * vec3(3.4, 5.0, 5.0) + 19.0).w * 0.62 + grain(vObj * 17.0).w * 0.38;
+      vec4 g1 = grain(vObj * vec3(6.0, 50.0, 50.0) + 7.0), g2 = grain(vObj * 15.0); float streak = grain(vObj * vec3(2.6, 22.0, 22.0)).w * 0.55 + g1.w * 0.45;
+      float rub = grain(vObj * vec3(3.4, 5.0, 5.0) + 19.0).w * 0.62 + g2.w * 0.38;
       ${plank}
       float dull = smoothstep(0.46, 0.74, rub) * ${much};
       diffuseColor.rgb *= 0.8 + 0.4 * streak;
       diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.45 + vec3(${bare}) * (0.6 + 0.5 * streak), dull);
       roughnessFactor = clamp(roughnessFactor + (streak - 0.5) * 0.3 + dull * 0.3, 0.2, 1.0);`,
-    normal: `normal = normalize(normal + (viewMatrix * vec4(grain(vObj * vec3(5.0, 46.0, 46.0)).xyz * vec3(0.004, 0.03, 0.03) + grain(vObj * 13.0).xyz * 0.012, 0.0)).xyz);${extra}`,
+    normal: `normal = normalize(normal + (viewMatrix * vec4(g1.xyz * vec3(0.004, 0.03, 0.03) + g2.xyz * 0.012, 0.0)).xyz);${extra}`,
   });
   // Every deck plank is a slightly different piece of wood.
   const deckMat = std({ map: deckTex, roughness: 0.74, side: DoubleSide }, worn('deck', 'vec2 board = vec2(floor(vObj.z * 17.92), 0.0); board.y = floor(vObj.x * 0.62 + hash21(board.xx + 3.0) * 5.0); diffuseColor.rgb *= 0.86 + 0.26 * hash21(board + 11.0);', '0.24, 0.2, 0.145', '0.5'));
-  const varnish = wet(new MeshPhysicalMaterial({ map: boxTex, roughness: 0.5, clearcoat: 0.32, clearcoatRoughness: 0.28, side: DoubleSide }), undefined, worn('varnish', '', '0.27, 0.185, 0.11', '0.42'));
+  const varnish = std({ map: boxTex, roughness: 0.42, side: DoubleSide }, worn('varnish', '', '0.27, 0.185, 0.11', '0.42'));
   // Paint, metal and rope: never quite even, never quite flat.
-  const gear = (o) => std(o, {
-    key: 'gear', at: at0,
+  const fit = std({ vertexColors: true }, {
+    key: 'gear', at: at0, vertexPars: 'attribute vec2 aFinish; varying vec2 vFinish;', vertex: 'vFinish = aFinish;', pars: 'varying vec2 vFinish;',
     surface: /* glsl */ `
-      float use = grain(vObj * 7.0).w * 0.55 + grain(vObj * 26.0 + 4.0).w * 0.45;
-      roughnessFactor = clamp(roughnessFactor + (use - 0.5) * 0.34, 0.1, 1.0);
+      metalnessFactor = vFinish.x; roughnessFactor = vFinish.y;
+      vec4 g1 = grain(vObj * 8.0), g2 = grain(vObj * 30.0 + 4.0); float use = g1.w * 0.55 + g2.w * 0.45;
+      if (roughnessFactor > 0.1) roughnessFactor = clamp(roughnessFactor + (use - 0.5) * 0.34, 0.1, 1.0); // all but the glass
       diffuseColor.rgb *= 0.9 + 0.2 * use;`,
-    normal: 'normal = normalize(normal + (viewMatrix * vec4(grain(vObj * 9.0).xyz * 0.01 + grain(vObj * 34.0).xyz * 0.012, 0.0)).xyz);',
+    normal: 'normal = normalize(normal + (viewMatrix * vec4(g1.xyz * 0.01 + g2.xyz * 0.012, 0.0)).xyz);',
   });
+  const gear = ({ color, metalness = 0, roughness }) => ({ color, finish: [metalness, roughness] });
   const white = gear({ color: '#f3efe6', roughness: 0.42 });
   const alloy = gear({ color: '#e2e6e6', metalness: 0.62, roughness: 0.3 });
   const wire = gear({ color: '#97a2a4', metalness: 0.5, roughness: 0.45 });
   const brass = gear({ color: '#d9a748', metalness: 0.95, roughness: 0.26 });
   const iron = gear({ color: '#233b3f', metalness: 0.35, roughness: 0.5 });
   const dark = gear({ color: '#0e2226', roughness: 0.55 });
-  const glass = wet(new MeshPhysicalMaterial({ color: '#12292e', roughness: 0.05, clearcoat: 1, clearcoatRoughness: 0.03 }));
-  const rope = gear({ color: '#e9dfc6', roughness: 0.95 }), ropeRed = gear({ color: '#b8402f', roughness: 0.95, side: DoubleSide }), ropeNavy = gear({ color: '#2b4d5a', roughness: 0.95, side: DoubleSide });
+  const glass = gear({ color: '#12292e', roughness: 0.05 });
+  const rope = gear({ color: '#e9dfc6', roughness: 0.95 }), ropeRed = gear({ color: '#b8402f', roughness: 0.95 }), ropeNavy = gear({ color: '#2b4d5a', roughness: 0.95 });
 
   /* hull */
-  const nx = 90, ns = 40, X = (t) => mix(-3.2, 3.56, 1 - (1 - t) ** 1.25);
+  const nx = small ? 44 : 72, ns = small ? 24 : 32, X = (t) => mix(-3.2, 3.56, 1 - (1 - t) ** 1.25);
   add(grid(nx, ns, (i, j) => {
     const x = X(i), [b, top, bot] = at(x), a = j * Math.PI, c = Math.cos(a), y = top - Math.sin(a) ** ey(x) * (top - bot);
     return [x, y, Math.sign(c) * Math.abs(c) ** ez(x) * b, (x + 3.2) / 6.8, (y + 0.75) / 1.9];
@@ -197,16 +209,17 @@ export function makeBoat(small) {
     const [b, top, bot] = at(-3.2), c = Math.cos(j * Math.PI), y = top - Math.sin(j * Math.PI) ** ey(-3.2) * (top - bot);
     return i ? [-3.2, y, Math.sign(c) * Math.abs(c) ** ez(-3.2) * b, 0.01, (y + 0.75) / 1.9] : [-3.2, top, c * b * 0.98, 0.01, (top + 0.75) / 1.9];
   }), hullMat);
+  const nameMat = new MeshBasicMaterial({ color: '#7d9a92', transparent: true, side: DoubleSide, depthWrite: false });
   // Toe rail and rubbing strake, following the sheer.
   const along = (f, a = -3.2, b = 3.52, n = 26) => Array.from({ length: n + 1 }, (_, i) => f(mix(a, b, i / n)));
   for (const s of [-1, 1]) {
     add(rod(along((x) => V(x, at(x)[1] + 0.018, s * side(x, at(x)[1]) * 0.985)), 0.026, { seg: 3 }), varnish);
     add(rod(along((x) => V(x, at(x)[1] - 0.075, s * (side(x, at(x)[1] - 0.075) + 0.004))), 0.015, { seg: 3, n: 6 }), varnish);
     // Her name on each bow.
-    const nameTex = paint(1024, 160, (c, w, h) => { c.clearRect(0, 0, w, h); c.fillStyle = '#14313a'; c.font = '800 112px "Archivo", sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.letterSpacing = '18px'; c.fillText(NAME, w / 2 + 9, h / 2 + 6); });
+    nameMat.map ??= paint(1024, 160, (c, w, h) => { c.clearRect(0, 0, w, h); c.fillStyle = '#14313a'; c.font = '800 112px "Archivo", sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.letterSpacing = '18px'; c.fillText(NAME, w / 2 + 9, h / 2 + 6); });
     const x0 = 1.62, x1 = 2.72;
-    const n = add(grid(24, 4, (i, j) => { const x = mix(x0, x1, i), y = at(x)[1] - 0.3 + (j - 0.5) * 0.172; return [x, y, s * (side(x, y) + 0.004), s > 0 ? i : 1 - i, j]; }), std({ map: nameTex, transparent: true, roughness: 0.4, side: DoubleSide, depthWrite: false }));
-    n.userData.keep = n.userData.thin = true;
+    const n = add(grid(24, 4, (i, j) => { const x = mix(x0, x1, i), y = at(x)[1] - 0.3 + (j - 0.5) * 0.172; return [x, y, s * (side(x, y) + 0.004), s > 0 ? i : 1 - i, j]; }), nameMat);
+    n.userData.thin = true;
   }
 
   /* deck, with a sunken cockpit */
@@ -214,7 +227,7 @@ export function makeBoat(small) {
   const dxs = [...Array.from({ length: 15 }, (_, i) => mix(-3.2, C.a, i / 14)), ...Array.from({ length: 10 }, (_, i) => mix(C.a, C.b, (i + 1) / 10)), ...Array.from({ length: 34 }, (_, i) => mix(C.b, 3.5, (i + 1) / 34))];
   const N = dxs.length - 1;
   for (const s of [-1, 1]) add(grid(N, 8, (i, j) => {
-    const x = dxs[Math.round(i * N)], [b, top] = at(x), inner = Math.min(C.w, b * 0.6), z = j < 0.5 ? mix(0, inner, j * 2) : mix(inner, b * 0.985, j * 2 - 1);
+    const x = dxs[Math.round(i * N)], [b, top] = at(x), inner = Math.min(C.w, b * 0.6), z = j < 0.5 ? mix(0, inner, j * 2) : mix(inner, Math.min(b, side(x, top - 0.05)) * mix(0.985, 0.8, ease(2.2, 3.3, x)), j * 2 - 1); // stops short of the hull, which narrows below the rail at the bow
     return [x, top - 0.045 + 0.03 * (1 - (z / Math.max(b, 0.01)) ** 2), s * z, x * 0.6, z * 1.12];
   }, (i, j) => { const x = dxs[Math.floor(i * N)]; return x > C.a - 0.001 && x < C.b - 0.001 && j < 0.5; }), deckMat);
   const cx = (C.a + C.b) / 2, cl = C.b - C.a;
@@ -254,7 +267,7 @@ export function makeBoat(small) {
       const [top, cw] = cab(x), [, c2] = cab(x + 0.05), turn = Math.atan2(cw - c2, 0.05), y = top - 0.155, z = cw + 0.003;
       add(plate(w, 0.125, 0.05), glass, [x, y, s * z], [0, s > 0 ? turn : Math.PI - turn, 0]);
       add(plate(w + 0.045, 0.165, 0.068, 0.023), brass, [x, y, s * (z + 0.006)], [0, s > 0 ? turn : Math.PI - turn, 0]);
-      add(rod(Array.from({ length: 24 }, (_, k) => { const a = (k / 24) * Math.PI * 2, ex = (v) => Math.sign(v) * Math.abs(v) ** 0.5; const px = ex(Math.cos(a)) * (w / 2 + 0.012); return V(x + px, y + ex(Math.sin(a)) * 0.074, s * (z + 0.01 - px * Math.tan(turn))); }), 0.007, { closed: true, seg: 2, n: 6 }), brass);
+      add(rod(Array.from({ length: 28 }, (_, k) => { const a = (k / 28) * Math.PI * 2, ex = (v) => Math.sign(v) * Math.abs(v) ** 0.5; const px = ex(Math.cos(a)) * (w / 2 + 0.012); return V(x + px, y + ex(Math.sin(a)) * 0.074, s * (z + 0.01 - px * Math.tan(turn))); }), 0.007, { closed: true, seg: 1, n: 4 }), brass);
     }
     // Grab rail along the roof, and a teak trim at the deck.
     const bar = (x) => { const [top, cw] = cab(x); return V(x, top + 0.052, s * cw * 0.7); };
@@ -277,23 +290,23 @@ export function makeBoat(small) {
   for (const a of [-0.075, 0.075]) { add(new CylinderGeometry(0.052, 0.052, 0.12, 20), brass, [px + a, py + 0.48, pz]); add(new SphereGeometry(0.052, 20, 10), brass, [px + a, py + 0.54, pz], [0, 0, 0], [1, 0.55, 1]); }
   // The two flywheels turn on one axle, so they are a group of their own, centred on it.
   const wheels = new Group(); wheels.position.set(px, py + 0.33, pz); g.add(wheels);
-  const spin = (geo, m, p, r) => wheels.add(mesh(geo, m, p, r));
+  const spin = (geo, m, p, r) => wheels.add(part(geo, m, p, r));
   spin(new CylinderGeometry(0.014, 0.014, 0.56, 10), alloy, [0, 0, 0], [Math.PI / 2, 0, 0]);
   for (const s of [-1, 1]) {
     const z = s * 0.225;
     spin(ring(0.235, 0.018, 12, 52), iron, [0, 0, z]);
     for (let k = 0; k < 5; k++) { const a = (k / 5) * Math.PI * 2 + 0.35; spin(new CylinderGeometry(0.009, 0.013, 0.225, 8), iron, [Math.cos(a) * 0.115, Math.sin(a) * 0.115, z], [0, 0, a - Math.PI / 2]); }
     spin(new CylinderGeometry(0.036, 0.036, 0.05, 18), brass, [0, 0, z], [Math.PI / 2, 0, 0]);
-    spin(new CylinderGeometry(0.016, 0.016, 0.12, 12), varnish, [0.15 * s, 0.16 * s, z + s * 0.07], [Math.PI / 2, 0, 0]);
+    spin(new CylinderGeometry(0.016, 0.016, 0.12, 12), gear({ color: '#97693f', roughness: 0.5 }), [0.15 * s, 0.16 * s, z + s * 0.07], [Math.PI / 2, 0, 0]);
   }
   // Air outlet, and a coil of spare hose.
   add(rod([V(px - 0.16, py + 0.12, pz + 0.05), V(px - 0.23, py + 0.13, pz + 0.07), V(px - 0.27, py + 0.17, pz + 0.12)], 0.02), brass);
-  for (let k = 0; k < 4; k++) add(ring(0.15 - (k % 2) * 0.012, 0.021, 9, 36), ropeRed, [-2.62, py + 0.025 + k * 0.038, -0.38], [Math.PI / 2, 0, 0]);
+  for (let k = 0; k < 4; k++) add(ring(0.15 - (k % 2) * 0.012, 0.021, 7, 28), ropeRed, [-2.62, py + 0.025 + k * 0.038, -0.38], [Math.PI / 2, 0, 0]);
 
   /* dive ladder and stern gear */
   // The hoops stand clear of his leg. On a phone he is large for the boat, so there it hangs from the transom instead.
   const lw = small ? 0.19 : 0.25;
-  for (const s of [0, 1]) { const z = -0.555 + s * lw; add(rod([...(small ? [] : [V(-3.02, 0.75, z), V(-3.03, 1.16, z), V(-3.13, 1.24, z), V(-3.25, 1.12, z)]), V(-3.25, small ? 0.71 : 0.6, z), V(-3.31, -0.55, z)], 0.016), alloy); }
+  for (const s of [0, 1]) { const z = -0.555 + s * lw; add(rod([...(small ? [] : [V(-3.02, 0.75, z), V(-3.03, 1.16, z), V(-3.13, 1.24, z), V(-3.25, 1.12, z)]), V(-3.25, small ? 0.71 : 0.6, z), V(-3.31, -0.55, z)], 0.016, { seg: 5 }), alloy); }
   for (let k = 0; k < 6; k++) add(new CylinderGeometry(0.014, 0.014, lw, 8), k > 2 ? alloy : varnish, [-3.255 - k * 0.01, 0.62 - k * 0.22, -0.555 + lw / 2], [Math.PI / 2, 0, 0]);
   // A lifebuoy on the far rail.
   add(ring(0.17, 0.045, 12, 36), white, [-2.75, 1.08, -0.7], [0, 0.12, 0]);
@@ -319,8 +332,8 @@ export function makeBoat(small) {
   /* keel and rudder */
   const foil = (st) => loft(st, 14), keel = new Group(), red = gear({ color: '#b52f22', roughness: 0.6 });
   g.add(keel);
-  keel.add(mesh(foil([{ x: 0, h: 0.62, w: 0.075 }, { x: 0.75, h: 0.46, w: 0.055 }, { x: 0.95, h: 0.44, w: 0.09 }, { x: 1.05, h: 0.36, w: 0.05 }]), red, [-0.1, -0.3, 0], [0, 0, -Math.PI / 2 - 0.12]));
-  keel.add(mesh(foil([{ x: 0, h: 0.2, w: 0.03 }, { x: 0.85, h: 0.14, w: 0.022 }]), red, [-2.78, 0.02, 0], [0, 0, -Math.PI / 2 - 0.08]));
+  keel.add(part(foil([{ x: 0, h: 0.62, w: 0.075 }, { x: 0.75, h: 0.46, w: 0.055 }, { x: 0.95, h: 0.44, w: 0.09 }, { x: 1.05, h: 0.36, w: 0.05 }]), red, [-0.1, -0.3, 0], [0, 0, -Math.PI / 2 - 0.12]));
+  keel.add(part(foil([{ x: 0, h: 0.2, w: 0.03 }, { x: 0.85, h: 0.14, w: 0.022 }]), red, [-2.78, 0.02, 0], [0, 0, -Math.PI / 2 - 0.08]));
 
   /* rig */
   const line = (a, b, r = 0.0068, m = wire) => thin(add(rod([a, b], r, { straight: true, seg: 1, n: 6 }), m));
@@ -380,19 +393,14 @@ export function makeBoat(small) {
         float lit = 1.0;
         #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
           if (receiveShadow) {
-            lit = 0.0;
-            for (int i = 0; i < ${small ? 1 : 3}; i++) {
-              float a = float(i) * 2.1; vec4 q = vDirectionalShadowCoord[0]; q.xy += vec2(cos(a), sin(a)) * ${small ? '0.0' : '0.0035'};
-              lit += getShadow(directionalShadowMap[0], directionalLightShadows[0].shadowMapSize, directionalLightShadows[0].shadowIntensity, -0.022, ${small ? '5.0' : '7.0'}, q);
-            }
-            lit /= ${small ? '1.0' : '3.0'};
+            lit = getShadow(directionalShadowMap[0], directionalLightShadows[0].shadowMapSize, directionalLightShadows[0].shadowIntensity, -0.022, 8.0, vDirectionalShadowCoord[0]);
           }
         #endif
         for (int i = 0; i < 8; i += 2) lit *= 1.0 - 0.75 * wireShade(vObj, uRig[i], uRig[i + 1]);
         diffuseColor.rgb *= 0.78 + 0.22 * lit;
         totalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.8, 0.54) * uGlow * lit * max(-dot(normal, (viewMatrix * vec4(uSunDir, 0.0)).xyz), 0.0);`,
     });
-    const o = new Mesh(grid(48, 36, f), m); o.userData.keep = true; g.add(o);
+    const o = new Mesh(grid(20, small ? 24 : 36, f), m); o.userData.keep = true; g.add(o);
     return (i, j) => { const [x, y, z] = f(i, j); return V(x, y, z); };
   };
   // Texture x runs from the front edge to the back edge, and y from foot to head.
@@ -424,8 +432,8 @@ export function makeBoat(small) {
   // The jib runs exactly up the forestay and stops short of the mast.
   const stay = (y) => V(3.44, 1.07).lerp(hounds, (y - 1.07) / (hounds.y - 1.07)), headJ = stay(5.4), clewJ = V(1.08, 1.42, 0.55);
   const jib = sail((t) => stay(mix(tackJ.y + 0.1, headJ.y, t)), (t) => clewJ.clone().lerp(headJ.clone().add(V(-0.05, 0, 0.01)), t).add(V(Math.sin(Math.PI * t) * 0.09, 0, 0)), 0.125, 0.24, cloth({ battens: [], reefs: [] }), relief([]));
-  if (!small) for (let k = 0; k < 11; k++) thin(add(ring(0.02, 0.006, 6, 12), brass, stay(mix(1.3, 5.3, k / 10)).toArray(), [0, 0.4, 0]));
-  if (!small) for (let k = 0; k < 3; k++) thin(add(grid(6, 1, (i, j) => { const p = jib(0.22 + k * 0.24 + (j - 0.5) * 0.004, 0.1 + i * mix(0.075, 0.13, k / 2)); return [p.x, p.y, p.z + 0.012]; }), k % 2 ? ropeNavy : ropeRed));
+  if (!small) for (let k = 0; k < 11; k++) thin(add(ring(0.02, 0.006, 4, 10), brass, stay(mix(1.3, 5.3, k / 10)).toArray(), [0, 0.4, 0]));
+  if (!small) for (let k = 0; k < 3; k++) for (const face of [0, 1]) thin(add(grid(6, 1, (i, q) => { const j = face ? 1 - q : q, p = jib(0.22 + k * 0.24 + (j - 0.5) * 0.004, 0.1 + i * mix(0.075, 0.13, k / 2)); return [p.x, p.y, p.z + 0.012]; }), k % 2 ? ropeNavy : ropeRed));
 
   /* running rigging */
   const sag = (a, b, d, r, m) => thin(add(rod([a, a.clone().lerp(b, 0.5).add(V(0, -d, 0)), b], r, { n: 6 }), m));
@@ -440,16 +448,16 @@ export function makeBoat(small) {
   line(goose.clone().lerp(end, 0.3).add(V(0, -0.04, 0)), mast(1.2).add(V(-0.06, 0, 0)), 0.0085, rope);
   line(end.clone().add(V(-0.02, 0.03, 0)), crown, 0.004, wire);
   for (const [z, m] of [[0.055, rope], [0.075, ropeNavy]]) line(mast(1.35).add(V(0.02, 0, z)), mast(TOP - 0.4).add(V(0.02, 0, z * 0.6)), 0.0062, m);
-  if (!small) for (let k = 0; k < 3; k++) thin(add(ring(0.075, 0.011, 7, 24), k % 2 ? ropeNavy : rope, [mx - 0.02 + k * 0.012, 1.4 - k * 0.012, 0.085 + k * 0.014], [0, 0.1, 0], [0.62, 1.25, 1]));
+  if (!small) for (let k = 0; k < 3; k++) thin(add(ring(0.075, 0.011, 5, 20), k % 2 ? ropeNavy : rope, [mx - 0.02 + k * 0.012, 1.4 - k * 0.012, 0.085 + k * 0.014], [0, 0.1, 0], [0.62, 1.25, 1]));
   // Ropes left coiled on deck.
-  if (!small) for (let k = 0; k < 3; k++) add(ring(0.1 - k * 0.018, 0.013, 7, 28), rope, [2.62, 0.945 + k * 0.012, 0.12], [Math.PI / 2, 0.02, 0]);
+  if (!small) for (let k = 0; k < 3; k++) thin(add(ring(0.1 - k * 0.018, 0.013, 5, 22), rope, [2.62, 0.945 + k * 0.012, 0.12], [Math.PI / 2, 0.02, 0]));
 
   // Reads as the shade where things meet the deck.
-  const shade = std({ color: '#1c130c', transparent: true, opacity: 0.55, depthWrite: false, side: DoubleSide, alphaMap: texture(128, 128, (c, w, h) => { c.filter = 'blur(12px)'; c.fillStyle = '#000'; c.fillRect(0, 0, w, h); c.fillStyle = '#fff'; c.fillRect(22, 22, w - 44, h - 44); }, false) });
+  const shade = new MeshBasicMaterial({ color: '#1c130c', transparent: true, opacity: 0.55, depthWrite: false, side: DoubleSide, alphaMap: texture(128, 128, (c, w, h) => { c.filter = 'blur(12px)'; c.fillStyle = '#000'; c.fillRect(0, 0, w, h); c.fillStyle = '#fff'; c.fillRect(22, 22, w - 44, h - 44); }, false) });
   const deckY = (x, z) => { const [b, top] = at(x); return top - 0.045 + 0.03 * (1 - (z / b) ** 2); };
-  for (const [x, z, w, d] of [[px, pz, 0.72, 0.8], [0.4, 0, 2.5, 1.32], [-2.62, -0.38, 0.56, 0.56]]) { const o = thin(add(grid(20, 14, (i, j) => { const u = x + (i - 0.5) * w, q = z + (j - 0.5) * d; return [u, deckY(u, q) + 0.006, q, i, j]; }), shade)); o.renderOrder = 1; }
+  for (const [x, z, w, d] of [[px, pz, 0.72, 0.8], [0.4, 0, 2.5, 1.32], [-2.62, -0.38, 0.56, 0.56]]) { const o = thin(add(grid(10, 8, (i, j) => { const u = x + (i - 0.5) * w, q = z + (j - 0.5) * d; return [u, deckY(u, q) + 0.006, q, i, j]; }), shade)); o.renderOrder = 1; }
   // The same in thin strips: inside the toe rail, along the cockpit sides, and in the corners of its floor. Dark at the edge, gone at the other side.
-  const strip = (f) => { const o = thin(add(grid(24, 3, (i, j) => [...f(i, j), 0.5, 0.5 + j * 0.42]), shade)); o.renderOrder = 1; };
+  const strip = (f) => { const o = thin(add(grid(24, 1, (i, j) => [...f(i, j), 0.5, 0.5 + j * 0.42]), shade)); o.renderOrder = 1; };
   for (const s of [-1, 1]) {
     strip((i, j) => { const x = mix(-3.18, 3.3, i), z = Math.max(0, at(x)[0] * 0.96 - j * 0.11); return [x, deckY(x, z) + 0.005, s * z]; });
     strip((i, j) => { const x = mix(C.a - 0.12, C.b, i), z = C.w + 0.045 + j * 0.12; return [x, deckY(x, z) + 0.005, s * z]; });
@@ -480,7 +488,9 @@ export function makeBoat(small) {
   const lash = (y) => split.clone().lerp(crown, (y - split.y) / (crown.y - split.y)), f0 = lash(3.13), f1 = lash(3.71);
   const flag = add(grid(26, 8, (i, j) => { const p = f0.clone().lerp(f1, j); return [p.x - i * 0.86, p.y, p.z + i * 0.2, i, j]; }), flagMat); flag.userData.thin = flag.userData.keep = true;
 
-  bake(g); bake(wheels);
+  for (const part of [g, wheels, keel]) bake(part);
   const hosePort = new Group(); hosePort.position.set(px - 0.27, py + 0.17, pz + 0.12); g.add(hosePort);
+  // Ripples blur the small fittings away and the hull hides the deck, so the water does not reflect them.
+  g.traverse((o) => { o.userData.dry = (o.userData.thin && !o.userData.keep) || o.material === deckMat; });
   return { group: g, hosePort, keel, wheels };
 }

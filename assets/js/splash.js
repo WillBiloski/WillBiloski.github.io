@@ -298,7 +298,7 @@ export class Splash {
     });
     const deep = this.m > 0 && this.m < 1 ? 0.55 * smooth(0, 0.3, this.m) : 0; this.dip += (deep - this.dip) * Math.min(1, dt * 5);
     this.u.uDip.value.set([this.x, this.z, 0.62, this.dip]);
-    this.fx += dt * 0.07; this.fz += dt * 0.05; const f = this.foam * (1 - smooth(3, 6.5, this.age));
+    this.fx -= dt * 0.07; this.fz += dt * 0.05; const f = this.foam * (1 - smooth(3, 6.5, this.age));
     this.u.uFoam.value.set([this.fx, this.fz, this.age, f]); this.u.uCollar.value.set([this.x, this.z, this.r, smooth(0, 0.2, this.h)]);
     this.u.uStir.value = on || f > 0.003 || this.dip > 0.003 ? 1 : 0;
     const late = Math.max(0.6, (glass - this.z) / 2.7), l = this.lap - late;
