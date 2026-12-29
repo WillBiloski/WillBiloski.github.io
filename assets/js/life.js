@@ -4,7 +4,8 @@ import {
   DynamicDrawUsage, ShaderMaterial, AdditiveBlending,
 } from '../vendor/vendor.js';
 import { shared, seaChunk } from './sea.js';
-import { FISH, fishMaterial, whaleGeometry, makeTurtle, makeJelly } from './models.js';
+import { FISH, fishMaterial, makeTurtle, makeJelly } from './models.js';
+import { whaleGeometry, whaleMaterial } from './animals.js';
 
 const rand = (a, b) => a + Math.random() * (b - a);
 const TAU = Math.PI * 2;
@@ -19,10 +20,10 @@ class Shoal {
     for (const k of ['position', 'normal', 'uv']) g.setAttribute(k, geometry.attributes[k]);
     this.pos = new Float32Array(count * 3);
     this.rot = new Float32Array(count * 3);
-    this.info = new Float32Array(count * 2);
+    this.info = new Float32Array(count * 3).fill(1);
     this.aPos = new InstancedBufferAttribute(this.pos, 3).setUsage(DynamicDrawUsage);
     this.aRot = new InstancedBufferAttribute(this.rot, 3).setUsage(DynamicDrawUsage);
-    this.aInfo = new InstancedBufferAttribute(this.info, 2).setUsage(DynamicDrawUsage);
+    this.aInfo = new InstancedBufferAttribute(this.info, 3).setUsage(DynamicDrawUsage);
     g.setAttribute('iPos', this.aPos); g.setAttribute('iRot', this.aRot); g.setAttribute('iInfo', this.aInfo);
     g.instanceCount = count;
     this.mesh = new Mesh(g, material);
@@ -87,7 +88,7 @@ export class Passersby {
         if (d > 0.001) { x += (dx / d) * f.push * 0.9; yy += (dy / d) * f.push * 0.9; }
         pos[a * 3] = x; pos[a * 3 + 1] = yy; pos[a * 3 + 2] = z;
         rot[a * 3] = (g.dir > 0 ? 0 : Math.PI) + Math.sin(t * 0.5 + f.p) * 0.14; rot[a * 3 + 1] = pitch;
-        info[a * 2] = f.s; info[a * 2 + 1] = f.p;
+        info[a * 3] = f.s; info[a * 3 + 1] = f.p;
       });
     }
     touched.forEach((s) => s.flush());
@@ -193,7 +194,7 @@ export class SpellingSchool {
       f.yaw += da * Math.min(1, step * 7);
       pos[i * 3] = f.x; pos[i * 3 + 1] = camY + f.y; pos[i * 3 + 2] = f.z;
       rot[i * 3] = f.yaw; rot[i * 3 + 1] = settled && sp < 0.75 ? 0 : Math.max(-0.7, Math.min(0.7, Math.atan2(f.vy, sp + 0.4)));
-      info[i * 2] = f.s; info[i * 2 + 1] = f.p;
+      info[i * 3] = f.s; info[i * 3 + 1] = f.p;
     });
     this.shoal.flush();
   }
@@ -202,10 +203,10 @@ export class SpellingSchool {
 /* ---------- big animals ---------- */
 
 export class Giants {
-  constructor(scene) {
-    this.whaleMat = fishMaterial({ back: '#1d3138', side: '#2b444b', belly: '#54707a', vertical: 1, density: 0.045 });
-    this.whale = new Shoal(whaleGeometry(), this.whaleMat, 2);
-    scene.add(this.whale.mesh);
+  constructor(scene, small) {
+    // A mother and her calf.
+    this.whales = [false, true].map((calf) => new Shoal(whaleGeometry({ calf, fine: !small }), whaleMaterial(calf), 1));
+    for (const w of this.whales) scene.add(w.mesh);
     // Cast in order of depth. Each waits off-screen until the diver gets there.
     this.cast = [
       { kind: 'turtle', d: rand(0.14, 0.2), z: -2.6, v: 0.5, size: 1.15 },
@@ -238,11 +239,12 @@ export class Giants {
         c.o.rotation.set(0.32, c.dir > 0 ? -0.22 : Math.PI + 0.22, Math.sin(t * 0.75) * 0.07 * c.dir);
         c.o.userData.animate(t);
       } else {
-        const w = this.whale, k = c.i;
-        w.pos.set([x, yy, c.z], k * 3); w.rot.set([c.dir > 0 ? 0.12 : Math.PI - 0.12, Math.sin(t * 0.28) * 0.05, 0], k * 3); w.info.set([c.size, k * 1.4], k * 2);
+        const w = this.whales[c.i];
+        w.mesh.visible = near;
+        w.pos.set([x, yy, c.z]); w.rot.set([c.dir > 0 ? 0.12 : Math.PI - 0.12, Math.sin(t * 0.28) * 0.05, 0]); w.info.set([c.size, c.i * 1.4, 1]);
+        if (near) w.flush();
       }
     }
-    this.whale.flush();
     for (const j of this.jellies) {
       const y = j.d * ctx.floorY;
       j.o.visible = Math.abs(y - ctx.camY) < ctx.visH * 1.2;
@@ -252,7 +254,7 @@ export class Giants {
       }
     }
   }
-  light(v) { this.whaleMat.uniforms.uLight.value = v; }
+  light(v) { for (const w of this.whales) w.mesh.material.uniforms.uLight.value = v; }
 }
 
 /* ---------- points: bubbles, spray, plankton ---------- */

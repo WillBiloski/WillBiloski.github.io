@@ -120,7 +120,7 @@ export function createScene(canvas, { small, still }) {
 
   const passers = new Passersby(scene, small);
   const school = new SpellingSchool(scene, small);
-  const giants = new Giants(scene);
+  const giants = new Giants(scene, small);
   const bubbles = new Bubbles(scene);
   const splash = new Splash(scene, bubbles.uPx), silt = new Silt(scene, bubbles.uPx);
   scene.add(makePlankton(bubbles.uPx, small ? 260 : 520));

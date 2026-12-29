@@ -85,11 +85,11 @@ export const seaChunk = /* glsl */ `
     float b = abs(vnoise(p * 1.7 - uTime * 0.2 + 9.0) - 0.5);
     return pow(1.0 - min(a + b, 1.0), 7.0);
   }
-  // Extra light the net throws down: strongest on top faces near the surface, gone by about 60 ft.
+  // Extra light the net throws down: strongest on top faces near the surface, faint a third of the way down, gone just before halfway.
   vec3 caustics(vec3 wp, vec3 n) {
-    float d = -wp.y;
-    if (d < 0.0 || d > 18.0) return vec3(0.0);
-    float k = smoothstep(0.0, 0.5, d) * pow(1.0 - d / 18.0, 2.0) * smoothstep(-0.5, 0.7, n.y);
+    float d = wp.y / uFloorY;
+    if (d < 0.0 || d > 0.45) return vec3(0.0);
+    float k = smoothstep(0.0, 0.5, -wp.y) * pow(1.0 - d / 0.45, 1.6) * smoothstep(-0.5, 0.7, n.y);
     return vec3(1.0, 1.15, 0.95) * pow(net((wp.xz - wp.y * vec2(0.32, 1.1)) * 2.9), 0.7) * k * 2.2;
   }
 `;

@@ -508,7 +508,7 @@ export function fishMaterial({ stripes = 0, glow = 0, vertical = 0, back = '#3c5
       uStripes: { value: stripes }, uGlow: { value: glow }, uVertical: { value: vertical }, uLight: { value: 1 }, uDensity: { value: density },
     },
     vertexShader: /* glsl */ `
-      attribute vec3 iPos; attribute vec3 iRot; attribute vec2 iInfo; // iRot: yaw, pitch, roll; iInfo: size, phase
+      attribute vec3 iPos; attribute vec3 iRot; attribute vec3 iInfo; // iRot: yaw, pitch, bend; iInfo: size, phase, how much shows
       uniform float uTime, uVertical;
       varying vec3 vN, vW, vL; varying vec2 vUv2;
       void main() {
@@ -555,17 +555,6 @@ export function fishMaterial({ stripes = 0, glow = 0, vertical = 0, back = '#3c5
         #include <colorspace_fragment>
       }`,
   });
-}
-
-// A right whale: broad back, no dorsal fin, wide flukes.
-export function whaleGeometry() {
-  const st = [
-    [0.5, -0.03, 0.012, 0.02, 0.014], [0.47, -0.02, 0.04, 0.05, 0.036], [0.4, -0.005, 0.062, 0.085, 0.06], [0.28, 0, 0.082, 0.112, 0.092], [0.14, 0, 0.096, 0.118, 0.11],
-    [0, 0, 0.096, 0.104, 0.108], [-0.14, 0.004, 0.08, 0.078, 0.086], [-0.27, 0.008, 0.052, 0.05, 0.054], [-0.38, 0.012, 0.028, 0.028, 0.026], [-0.46, 0.014, 0.014, 0.014, 0.014],
-  ].map(([x, y, h, b, w]) => ({ x, y, h, b, w }));
-  const fluke = (s) => fin([[-0.43, 0], [-0.47, s * 0.07], [-0.535, s * 0.17], [-0.545, s * 0.165], [-0.52, s * 0.08], [-0.505, 0]], 0.014, true);
-  const flip = (s) => { const f = fin([[0.24, s * 0.08], [0.2, s * 0.15], [0.12, s * 0.21], [0.1, s * 0.2], [0.13, s * 0.09]], -0.06, true); return f; };
-  return merge([loft(st, 20), fluke(1), fluke(-1), flip(1), flip(-1)]);
 }
 
 export function makeTurtle() {
