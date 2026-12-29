@@ -2,7 +2,7 @@
 import {
   WebGLRenderer, Scene, PerspectiveCamera, Group, Mesh, BufferGeometry, Float32BufferAttribute, DynamicDrawUsage, Color, Vector3,
   SphereGeometry, PlaneGeometry, CylinderGeometry, MeshBasicMaterial, MeshStandardMaterial, ShaderMaterial, PMREMGenerator,
-  DirectionalLight, HemisphereLight, SpotLight, NeutralToneMapping, SRGBColorSpace, BackSide, DoubleSide, AdditiveBlending,
+  DirectionalLight, HemisphereLight, SpotLight, NeutralToneMapping, SRGBColorSpace, PCFShadowMap, BackSide, DoubleSide, AdditiveBlending,
 } from '../vendor/vendor.js';
 import { makeSea, shared, wet } from './sea.js';
 import { makeDiver, makeBoat, makeSeabed, POSES, applyPose } from './models.js';
@@ -42,6 +42,7 @@ export function createScene(canvas, { small, still }) {
   const renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   renderer.outputColorSpace = SRGBColorSpace;
   renderer.toneMapping = NeutralToneMapping;
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = PCFShadowMap;
   const scene = new Scene();
   scene.environment = studio(renderer);
   const camera = new PerspectiveCamera(FOV, 1, 0.5, 120);
@@ -51,11 +52,34 @@ export function createScene(canvas, { small, still }) {
   const diver = makeDiver(); scene.add(diver.group);
   const seabed = makeSeabed(0); scene.add(seabed);
 
-  const sun = new DirectionalLight('#fff0d8', 3); sun.position.set(-4, 7, 6); scene.add(sun);
-  const back = new DirectionalLight('#9fe8d2', 1.2); back.position.set(3, 5, -6); scene.add(back);
+  // Above water the light comes from the sun in the sky, lifted so shadows stay short, with a soft fill from the front.
+  // Below, the two swap sides so his face stays lit.
+  const sky = sea.material.uniforms.uSun.value;
+  const SUN = [new Vector3(sky.x - 0.22, 0.5, sky.z + 0.25).normalize(), new Vector3(-4, 7, 6).normalize()];
+  const FILL = [new Vector3(2.5, 3.5, 9), new Vector3(3, 5, -6)], FILL_C = [new Color('#f2ead9'), new Color('#9fe8d2')];
+  const sun = new DirectionalLight('#fff0d8', 3); scene.add(sun, sun.target);
+  const back = new DirectionalLight('#9fe8d2', 1.2); scene.add(back);
   const hemi = new HemisphereLight('#dff5ea', '#0d3b38', 0.7); scene.add(hemi);
   const lampLight = new SpotLight('#ffd9a0', 0, 16, 0.55, 0.8, 1.4);
   scene.add(lampLight, lampLight.target);
+
+  // Both lights always cast shadows, because switching that on or off rebuilds every shader. They are paused when out of view instead.
+  const shadows = (light, size, radius, bias, normalBias) => {
+    light.castShadow = true;
+    Object.assign(light.shadow, { autoUpdate: false, intensity: 0, radius, bias, normalBias });
+    light.shadow.mapSize.setScalar(small ? size / 2 : size);
+  };
+  shadows(sun, 2048, 2.5, -0.0004, 0.018);
+  shadows(lampLight, 1024, 2.5, -0.0008, 0.01);
+  // The lamp shines from inside its own housing, so nothing this close to it blocks the light.
+  lampLight.shadow.camera.near = 0.75;
+  const solid = (group, skip = []) => group.traverse((o) => {
+    if (!o.isMesh || o.userData.thin) return;
+    let q = o; while (q && !skip.includes(q)) q = q.parent;
+    if (!q) o.castShadow = o.receiveShadow = true;
+  });
+  solid(boat.group); solid(diver.group, [diver.lamp]); solid(seabed, [seabed.userData.sand, seabed.userData.glass]);
+  seabed.userData.sand.receiveShadow = true;
 
   // The visible beam of the helmet lamp.
   const beamGeo = new CylinderGeometry(0.05, 1.15, 5, 40, 1, true); beamGeo.translate(0, -2.5, 0); beamGeo.rotateX(-Math.PI / 2);
@@ -81,7 +105,7 @@ export function createScene(canvas, { small, still }) {
   }
   hoseGeo.setAttribute('position', hp); hoseGeo.setAttribute('normal', hn); hoseGeo.setIndex(hi);
   const hose = new Mesh(hoseGeo, wet(new MeshStandardMaterial({ color: '#cf4a2c', roughness: 0.55, side: DoubleSide })));
-  hose.frustumCulled = false; scene.add(hose);
+  hose.frustumCulled = false; hose.castShadow = hose.receiveShadow = true; scene.add(hose);
 
   const passers = new Passersby(scene, small);
   const school = new SpellingSchool(scene, small);
@@ -144,6 +168,27 @@ export function createScene(canvas, { small, still }) {
     sea.material.uniforms.uBoatX.value = boat.group.position.x;
     bubbles.uPx.value = (L.H * renderer.getPixelRatio()) / (2 * TAN);
     school.reset();
+  }
+
+  // Points the sun's shadows have to cover: the hull and keel, the sails, and the arc of the jump.
+  const REACH = [];
+  for (const x of [-3.3, 3.3]) for (const z of [-1.1, 1.1]) REACH.push([x, 1.3, z], [x * 0.9, -1.4, z * 0.4]);
+  REACH.push([0.7, 7.05, 0], [0.9, 6.05, 0], [-2.2, 1.7, 0.4], [-2.9, 2.8, 0.6], [-3.9, 4.1, 0.7], [-4.9, 2.4, 1.2], [-4.9, -1.2, 1.2]);
+  const axX = new Vector3(), axY = new Vector3(), UP = new Vector3(0, 1, 0), mid = new Vector3();
+  function aimSun(dir) {
+    const g = boat.group, far = 14, cam = sun.shadow.camera, s = g.scale.x;
+    mid.set(g.position.x, 2.2 * s, g.position.z);
+    sun.target.position.copy(mid); sun.position.copy(mid).addScaledVector(dir, far);
+    // Fit the shadow camera tightly, seen from the sun.
+    axX.crossVectors(UP, dir).normalize(); axY.crossVectors(dir, axX);
+    let l = 1e3, r = -1e3, b = 1e3, t = -1e3, n = 1e3, f = -1e3;
+    for (const [x, y, z] of REACH) {
+      tmp.set(x * s, (y - 2.2) * s, z * s);
+      const u = tmp.dot(axX), v = tmp.dot(axY), w = far - tmp.dot(dir);
+      l = Math.min(l, u); r = Math.max(r, u); b = Math.min(b, v); t = Math.max(t, v); n = Math.min(n, w); f = Math.max(f, w);
+    }
+    Object.assign(cam, { left: l - 0.15, right: r + 0.15, bottom: b - 0.15, top: t + 0.15, near: n - 0.4, far: f + 0.4 });
+    cam.updateProjectionMatrix();
   }
 
   const pA = new Vector3(), pB = new Vector3(), tmp = new Vector3(), T = new Vector3(), S = new Vector3(), U = new Vector3(), Z = new Vector3(0, 0, 1);
@@ -308,10 +353,12 @@ export function createScene(canvas, { small, still }) {
     /* light */
     const depth = clamp(d.y / ctx.floorY), under = smooth(0.3, -2.5, cam.y);
     const day = mix(1, 0.92 * Math.exp(-depth * 2.6) + 0.1, under), lamp = smooth(0.3, 0.55, depth);
-    sun.intensity = 3.1 * day; sun.color.setRGB(1, mix(0.93, 1, under), mix(0.82, 0.86, under));
-    back.intensity = mix(0.9, 1.7 * (0.35 + 0.65 * day), under);
-    hemi.intensity = mix(1.0, 0.85 * day + 0.06, under);
-    scene.environmentIntensity = mix(1.05, 0.95 * day + 0.12, under);
+    aimSun(S.lerpVectors(SUN[0], SUN[1], under).normalize());
+    sun.intensity = mix(5.2, 3.1 * day, under); sun.color.setRGB(1, mix(0.84, 1, under), mix(0.62, 0.86, under));
+    back.position.lerpVectors(FILL[0], FILL[1], under); back.color.lerpColors(FILL_C[0], FILL_C[1], under);
+    back.intensity = mix(1.35, 1.7 * (0.35 + 0.65 * day), under);
+    hemi.intensity = mix(0.9, 0.85 * day + 0.06, under);
+    scene.environmentIntensity = mix(0.8, 0.95 * day + 0.12, under);
     shared.uLamp.value = lamp; diver.lamp.getWorldPosition(shared.uLampPos.value);
     diver.lampLens.emissiveIntensity = 0.25 + lamp * 5; diver.glass.emissiveIntensity = 0.04 + lamp * 0.5;
     beam.visible = lamp > 0.01;
@@ -322,6 +369,10 @@ export function createScene(canvas, { small, still }) {
 
     seabed.visible = cam.y - ctx.visH < ctx.floorY + 6;
     drawHose();
+    // Shadows fade out before the boat leaves the frame, then stop updating.
+    const boatShade = smooth(-ctx.visH * 0.7, -ctx.visH * 0.2, cam.y), lampShade = seabed.visible ? lamp : 0;
+    sun.shadow.intensity = boatShade; sun.shadow.needsUpdate = boatShade > 0;
+    lampLight.shadow.intensity = lampShade; lampLight.shadow.needsUpdate = lampShade > 0;
     if (inWater && !still) { diver.joints.head.getWorldPosition(tmp); bubbles.breathe(dt, tmp.x - 0.15, tmp.y + 0.15, tmp.z + 0.12, Math.max(0, d.vy)); }
     Object.assign(ctx.school, input.school);
     passers.update(dt, time, ctx); school.spell(input.word); school.update(dt, time, ctx); giants.update(dt, time, ctx); bubbles.update(dt, time, ctx); splash.update(dt);

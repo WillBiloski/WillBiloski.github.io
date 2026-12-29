@@ -365,6 +365,7 @@ export function makeBoat() {
   const spar = (a, b, r, m = alloy) => {
     const v = new Vector3().subVectors(b, a), o = mesh(new CylinderGeometry(r, r, v.length(), 8), m);
     o.position.copy(a).addScaledVector(v, 0.5); o.quaternion.setFromUnitVectors(new Vector3(0, 1, 0), v.normalize());
+    o.userData.thin = m === wire; // too fine for a clean shadow
     g.add(o); return o;
   };
   const V = (x, y, z = 0) => new Vector3(x, y, z);
@@ -439,7 +440,8 @@ export function makeBoat() {
         #include <colorspace_fragment>
       }`,
   });
-  g.add(mesh(new PlaneGeometry(0.9, 0.62, 20, 6), flagMat, [-2.3, 2.9, 0]));
+  const flag = mesh(new PlaneGeometry(0.9, 0.62, 20, 6), flagMat, [-2.3, 2.9, 0]); flag.userData.thin = true;
+  g.add(flag);
 
   const hosePort = new Group(); hosePort.position.set(-2.6, 0.95, 0.4); g.add(hosePort);
   return { group: g, hosePort, keel };
@@ -649,7 +651,8 @@ export function makeSeabed(floorY) {
   const H = (x, z) => bump(x, z) * Math.min(1, Math.max(0, (Math.hypot(x * 0.6, z) - 2.4) / 6)) * Math.min(1, Math.max(0, (1.5 - z) / 5)) + ripple(x, z) + Math.max(0, -z - 5) * 0.05;
   for (let i = 0; i < p.count; i++) p.setY(i, H(p.getX(i), p.getZ(i) - 11));
   geo.computeVertexNormals();
-  g.add(mesh(geo, std({ color: '#d9c3a0', roughness: 1 }), [0, floorY, -11]));
+  const sand = mesh(geo, std({ color: '#d9c3a0', roughness: 1 }), [0, floorY, -11]);
+  g.add(sand);
 
   const rockGeo = (seed) => {
     const r = new IcosahedronGeometry(1, 5), q = r.attributes.position, v = new Vector3();
@@ -677,12 +680,13 @@ export function makeSeabed(floorY) {
   const bottle = new Group();
   const prof = [[0, 0], [0.13, 0], [0.145, 0.02], [0.145, 0.46], [0.13, 0.54], [0.06, 0.62], [0.045, 0.68], [0.045, 0.82], [0.058, 0.825], [0.058, 0.86], [0.04, 0.862]].map((q) => new Vector2(...q));
   const glassM = wet(new MeshPhysicalMaterial({ color: '#7fd0ab', roughness: 0.08, transparent: true, opacity: 0.36, side: DoubleSide, clearcoat: 1, depthWrite: false }));
-  bottle.add(new Mesh(new LatheGeometry(prof, 36), glassM));
+  const glass = new Mesh(new LatheGeometry(prof, 36), glassM);
+  bottle.add(glass);
   bottle.add(mesh(new CylinderGeometry(0.04, 0.036, 0.1, 14), std({ color: '#a9794a', roughness: 0.95 }), [0, 0.87, 0]));
   bottle.add(mesh(new CylinderGeometry(0.055, 0.055, 0.36, 18), std({ color: '#fbf3dd', roughness: 0.9, emissive: new Color('#ffe9b8'), emissiveIntensity: 0.22 }), [0.02, 0.27, 0.01], [0.1, 0, 0.12]));
   bottle.add(mesh(new TorusGeometry(0.057, 0.008, 8, 20), std({ color: '#d5301f', roughness: 0.7 }), [0.02, 0.27, 0.01], [Math.PI / 2 + 0.1, 0.12, 0]));
   bottle.rotation.set(0.25, 0.3, -1.05); bottle.scale.setScalar(1.15);
   g.add(bottle);
-  g.userData = { bottle, height: H };
+  g.userData = { bottle, glass, sand, height: H };
   return g;
 }
