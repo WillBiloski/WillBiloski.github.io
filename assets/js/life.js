@@ -4,8 +4,8 @@ import {
   DynamicDrawUsage, ShaderMaterial, AdditiveBlending,
 } from '../vendor/vendor.js';
 import { shared, seaChunk } from './sea.js';
-import { FISH, fishMaterial, makeTurtle, makeJelly } from './models.js';
-import { whaleGeometry, whaleMaterial } from './animals.js';
+import { FISH, fishMaterial, makeJelly } from './models.js';
+import { whaleGeometry, whaleMaterial, turtleGeometry, turtleMaterial, beat } from './animals.js';
 
 const rand = (a, b) => a + Math.random() * (b - a);
 const TAU = Math.PI * 2;
@@ -215,9 +215,10 @@ export class Giants {
       { kind: 'turtle', d: rand(0.44, 0.48), z: -4.4, v: 0.42, size: 1.0 },
     ];
     const dir = Math.random() < 0.5 ? 1 : -1;
+    const shell = turtleGeometry(!small);
     for (const c of this.cast) {
       c.dir = c.kind === 'whale' ? dir : Math.random() < 0.5 ? 1 : -1;
-      if (c.kind === 'turtle') { c.o = makeTurtle(); c.o.scale.setScalar(c.size); scene.add(c.o); }
+      if (c.kind === 'turtle') { c.o = new Shoal(shell, turtleMaterial(), 1).mesh; c.o.scale.setScalar(c.size); c.beat = Math.random(); scene.add(c.o); }
     }
     const hues = ['#5fe8c4', '#ffa566', '#7fd4ff', '#ff8d9c'];
     this.jellies = Array.from({ length: 13 }, (_, i) => {
@@ -235,9 +236,11 @@ export class Giants {
       if (near) { c.x += c.dir * c.v * dt; if (c.x * c.dir > edge + 2) c.x = -c.dir * (edge + 4 + (c.lag || 0)); }
       const yy = near ? y + Math.sin(t * 0.3 + c.d * 40) * 0.35 : 1e4, x = c.x ?? 0;
       if (c.o) {
-        c.o.visible = near; c.o.position.set(x, yy, c.z);
-        c.o.rotation.set(0.32, c.dir > 0 ? -0.22 : Math.PI + 0.22, Math.sin(t * 0.75) * 0.07 * c.dir);
-        c.o.userData.animate(t);
+        // Each stroke lifts and pushes the body, then it sinks a little through the glide.
+        const k = t / 4.6 + c.beat, push = beat(k - 0.1), nod = beat(k - 0.02);
+        c.o.visible = near; c.o.position.set(x + c.dir * push * -0.05, yy - push * 0.07, c.z);
+        c.o.rotation.set(0.32, c.dir > 0 ? -0.22 : Math.PI + 0.22, 0.05 - nod * 0.07);
+        c.o.material.uniforms.uStroke.value = k;
       } else {
         const w = this.whales[c.i];
         w.mesh.visible = near;
@@ -254,7 +257,7 @@ export class Giants {
       }
     }
   }
-  light(v) { for (const w of this.whales) w.mesh.material.uniforms.uLight.value = v; }
+  light(v) { for (const o of [...this.whales.map((w) => w.mesh), ...this.cast.map((c) => c.o)]) if (o) o.material.uniforms.uLight.value = v; }
 }
 
 /* ---------- points: bubbles, spray, plankton ---------- */

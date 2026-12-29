@@ -76,7 +76,7 @@ const move = (g, f) => { const p = g.attributes.position; for (let i = 0; i < p.
 // One shader for every fish and whale. Each instance has a position, a heading (yaw, pitch, bend) and its
 // size, phase and how much of it shows. `skin` paints one kind: it can change the colour c, how rough and
 // shaded it is, its bump, and the light it lets through, reflects or gives off.
-export function animal({ key, skin, pars = '', back, side, belly, density = 0.09, whale = false, uniforms = {} }) {
+export function animal({ key, skin, pars = '', bend = '', back, side, belly, density = 0.09, whale = false, uniforms = {} }) {
   const m = new ShaderMaterial({
     side: DoubleSide, transparent: true,
     uniforms: {
@@ -88,6 +88,7 @@ export function animal({ key, skin, pars = '', back, side, belly, density = 0.09
       attribute vec3 iPos, iRot, iInfo;
       uniform float uTime;
       varying vec3 vN, vW, vL, vF, vU; varying vec2 vPart; varying float vShow;
+      ${bend && pars}
       // The bend starts behind the head and grows towards the tail.
       float swim(float x) {
         float tail = smoothstep(0.42, -0.52, x);
@@ -96,19 +97,33 @@ export function animal({ key, skin, pars = '', back, side, belly, density = 0.09
       }
       void main() {
         vec3 p = position, n = normal; vL = position; vPart = uv; vShow = iInfo.z;
-        float w = swim(p.x), slope = (swim(p.x + 0.01) - w) / 0.01;
-        ${whale ? 'p.y += w; n.x -= slope * n.y;' : 'p.z += w; n.x -= slope * n.z;'}
+        ${bend || `float w = swim(p.x), slope = (swim(p.x + 0.01) - w) / 0.01;
+        ${whale ? 'p.y += w; n.x -= slope * n.y;' : 'p.z += w; n.x -= slope * n.z;'}`}
         p *= iInfo.x;
         float cy = cos(iRot.x), sy = sin(iRot.x), cp = cos(iRot.y), sp = sin(iRot.y);
         mat3 m = mat3(cy, 0.0, -sy, 0.0, 1.0, 0.0, sy, 0.0, cy) * mat3(cp, sp, 0.0, -sp, cp, 0.0, 0.0, 0.0, 1.0);
-        vF = m[0]; vU = m[1];
-        vN = normalize(m * n); vec4 wp = modelMatrix * vec4(m * p + iPos, 1.0); vW = wp.xyz;
+        vec4 wp = modelMatrix * vec4(m * p + iPos, 1.0); vW = wp.xyz;
+        m = mat3(modelMatrix) * m; vF = normalize(m[0]); vU = normalize(m[1]); vN = normalize(m * n);
         gl_Position = projectionMatrix * viewMatrix * wp;
       }`,
     fragmentShader: /* glsl */ `
       ${seaChunk}
       uniform vec3 uBack, uSide, uBelly; uniform float uLight, uDensity;
       varying vec3 vN, vW, vL, vF, vU; varying vec2 vPart; varying float vShow;
+      // Tilts a normal by the slope of a height, for grooves and scales that have no simple formula.
+      vec3 relief(vec3 n, float h) {
+        vec3 dx = dFdx(vW), dy = dFdy(vW), a = cross(dy, n), b = cross(n, dx); float k = dot(dx, a);
+        return normalize(abs(k) * n - sign(k) * (dFdx(h) * a + dFdy(h) * b));
+      }
+      // Irregular tiles: distance to the nearest gap, and a number for each tile.
+      vec2 tiles(vec2 p) {
+        vec2 i = floor(p), f = p - i; float a = 9.0, b = 9.0, id = 0.0;
+        for (int y = -1; y < 2; y++) for (int x = -1; x < 2; x++) {
+          vec2 g = vec2(x, y), o = g + 0.2 + 0.6 * vec2(hash21(i + g), hash21(i + g + 31.7)) - f; float d = dot(o, o);
+          if (d < a) { b = a; a = d; id = hash21(i + g + 7.3); } else b = min(b, d);
+        }
+        return vec2(sqrt(b) - sqrt(a), id);
+      }
       ${pars}
       void main() {
         vec3 v = normalize(uCam - vW), n = normalize(vN); if (dot(n, v) < 0.0) n = -n;
@@ -226,4 +241,131 @@ export const whaleMaterial = (calf) => animal({
     }
     // Light from the water around it, just enough to round off the edges.
     own += waterColor(vW.y) * 0.22 * pow(1.0 - max(dot(n, v), 0.0), 3.0) * uLight * alpha;`,
+});
+
+/* ---------- loggerhead turtles ---------- */
+
+// The outline of the shell from above: a heart, widest behind the shoulders and pointed at the tail.
+function shellEdge(a) {
+  const c = Math.cos(a), s = Math.sin(a), tail = Math.max(0, -c);
+  const x = c > 0 ? 0.44 * c ** 0.86 - 0.035 * Math.exp(-((s / 0.22) ** 2)) : 0.54 * c, z = 0.375 * s * (1 + 0.16 * c) * (1 - 0.2 * tail ** 2);
+  const teeth = 1 + 0.01 * tail * Math.sin(a * 26);
+  return [x * teeth, z * teeth];
+}
+const HEAD = curve([
+  // x, top, bottom, half width
+  [0.32, 0.036, -0.06, 0.08], [0.4, 0.058, -0.072, 0.094], [0.45, 0.076, -0.078, 0.1], [0.52, 0.104, -0.086, 0.114], [0.59, 0.118, -0.088, 0.12], [0.67, 0.112, -0.084, 0.11],
+  [0.73, 0.094, -0.076, 0.09], [0.77, 0.07, -0.068, 0.068], [0.795, 0.042, -0.062, 0.046], [0.81, 0.008, -0.052, 0.022], [0.814, -0.018, -0.04, 0.006],
+]);
+const TURTLE_EYE = [0.675, 0.036];
+
+export function turtleGeometry(fine = true) {
+  const seg = fine ? 104 : 60, up = fine ? 30 : 16, parts = [];
+  // The shell in one skin: over the dome to the raised rim, then under to the flat belly.
+  const ring = (r, y) => Array.from({ length: seg }, (_, j) => { const [x, z] = shellEdge((j / seg) * TAU); return [0.03 * (1 - r) + x * r, y(x * r, z * r), z * r]; });
+  const rows = [], code = [];
+  for (let i = 0; i <= up; i++) {
+    const r = 0.004 + 0.996 * Math.sin((i / up) * Math.PI / 2) ** 0.94;
+    rows.push(ring(r, (x, z) => 0.205 * (1 - r ** 2.5) ** 0.72 + 0.014 * Math.exp(-((z / 0.03) ** 2)) * (1 - r) + 0.02 * step(0.84, 0.97, r)));
+    code.push(r * 0.999);
+  }
+  // The rim is there twice, so the top and the belly each keep their own markings.
+  for (const [r, y] of [[1, 0.02], [1.012, 0.012], [1.005, -0.006], [0.95, -0.022], [0.84, -0.062], [0.7, -0.088], [0.4, -0.1], [0.05, -0.102]]) { rows.push(ring(r, () => y)); code.push(5); }
+  parts.push(tube(rows, (t) => [code[Math.round(t * (rows.length - 1))], 0]));
+
+  const n = fine ? 44 : 24, m = fine ? 32 : 20;
+  parts.push(tube(Array.from({ length: n + 1 }, (_, i) => {
+    const x = mix(0.32, 0.81, 1 - (1 - i / n) ** 1.4), [top, low, wide] = HEAD(x);
+    return Array.from({ length: m }, (_, j) => { const a = (j / m) * TAU, s = Math.sin(a), c = Math.cos(a); return [x + 0.012 * step(0.76, 0.8, x) * step(0, 1, s), (top + low) / 2 + s * (top - low) / 2, Math.sign(c) * Math.abs(c) ** 0.86 * wide]; });
+  }), (t) => [1.2 + t * 0.2, 0]));
+  parts.push(tube([[-0.44, 0.03], [-0.52, 0.026], [-0.57, 0.014], [-0.6, 0.003]].map(([x, r]) => Array.from({ length: 12 }, (_, j) => [x, -0.045 + Math.sin((j / 12) * TAU) * r * 0.7, Math.cos((j / 12) * TAU) * r])), () => [1.2, 0]));
+
+  const fl = curve([[0, 0.335, 0.2], [0.18, 0.375, 0.34], [0.42, 0.355, 0.52], [0.7, 0.225, 0.69], [0.9, 0.09, 0.79], [1, 0.0, 0.83]]), ft = curve([[0, 0.17, 0.2], [0.18, 0.2, 0.32], [0.42, 0.195, 0.44], [0.7, 0.105, 0.6], [0.9, 0.02, 0.75], [1, -0.008, 0.828]]);
+  const bl = curve([[0, -0.29, 0.13], [0.35, -0.335, 0.26], [0.7, -0.44, 0.335], [0.92, -0.53, 0.335], [1, -0.565, 0.31]]), bt = curve([[0, -0.41, 0.07], [0.35, -0.47, 0.13], [0.7, -0.545, 0.2], [0.92, -0.578, 0.265], [1, -0.572, 0.3]]);
+  for (const s of [1, -1]) {
+    const eye = [...TURTLE_EYE, 0]; const [top, low, wide] = HEAD(eye[0]);
+    eye[2] = Math.sqrt(1 - ((eye[1] - (top + low) / 2) / ((top - low) / 2)) ** 2) * wide;
+    parts.push(bead(eye[0], eye[1], s * (eye[2] - 0.004), 0.021, 0.62));
+    const limb = (lead, trail, y, thick) => blade(fine ? 30 : 16, fine ? 20 : 12, (t) => {
+      const [lx, lz] = lead(t), [tx, tz] = trail(t), h = y - 0.05 * t * t;
+      return { lead: [lx, h, s * lz], trail: [tx, h, s * tz], thick: thick * (1 - t * 0.82), up: [0, 1, 0] };
+    });
+    parts.push(limb(fl, ft, -0.034, 0.075), limb(bl, bt, -0.045, 0.042));
+  }
+  return merge(parts);
+}
+
+// One stroke: lift, a strong push down, back to level, then a long glide.
+export const beat = (k) => { k -= Math.floor(k); return 0.1 + 0.5 * step(0, 0.2, k) - 1.3 * step(0.2, 0.46, k) + 0.8 * step(0.46, 0.7, k); };
+
+export const turtleMaterial = () => animal({
+  key: 'turtle', density: 0.075, uniforms: { uStroke: { value: 0 } }, back: '#7d4a2a', side: '#5a4128', belly: '#cdb67a',
+  pars: /* glsl */ `
+    uniform float uStroke;
+    float beat(float k) { k = fract(k); return 0.1 + 0.5 * smoothstep(0.0, 0.2, k) - 1.3 * smoothstep(0.2, 0.46, k) + 0.8 * smoothstep(0.46, 0.7, k); }`,
+  // Flippers turn about the shoulder. Each part follows a little later than the part before it, so the tips trail and bend.
+  bend: /* glsl */ `
+    if (uv.x > 1.5 && uv.x < 3.5) {
+      float s = uv.x - 2.0, side = sign(p.z); bool front = p.x > -0.2;
+      vec3 o = front ? vec3(0.26, -0.034, 0.2) : vec3(-0.36, -0.045, 0.1), q = vec3(p.x, p.y, abs(p.z)) - o; n.z *= side;
+      float k = uStroke - 0.13 * s, lift, sweep;
+      if (front) {
+        float rate = beat(k + 0.03) - beat(k - 0.03);
+        lift = beat(k) * (0.75 + 0.35 * s); sweep = -0.42 * beat(k - 0.16) - 0.08; q.y += (0.5 - uv.y) * 0.32 * rate * s;
+      } else { lift = 0.14 * sin(k * 6.2832 + side); sweep = 0.22 * sin(uTime * 0.5) * side; }
+      float c = cos(lift), e = sin(lift), g = cos(sweep), h = sin(sweep);
+      q.yz = vec2(q.y * c + q.z * e, q.z * c - q.y * e); n.yz = vec2(n.y * c + n.z * e, n.z * c - n.y * e);
+      q.xz = vec2(q.x * g + q.z * h, q.z * g - q.x * h); n.xz = vec2(n.x * g + n.z * h, n.z * g - n.x * h);
+      p = q + o; p.z *= side; n.z *= side;
+    } else if (p.x > 0.42) p.y += (p.x - 0.42) * 0.12 * sin(uTime * 0.6);`,
+  skin: /* glsl */ `
+    vec4 big = grain(vL * 9.0), mid = grain(vL * 42.0 + 3.0), fine = grain(vL * 130.0);
+    if (vPart.x < 1.0) {
+      // The shell: five plates down the middle, five each side, and small ones around the rim.
+      float r = vPart.x, z = abs(vL.z), a = atan(vL.z, vL.x - 0.03);
+      float u = (0.37 - vL.x) / 0.166, f = abs(fract(u) - 0.5) * 2.0, wide = (0.062 + 0.05 * (1.0 - f)) * mix(1.0, 0.6, smoothstep(2.6, 5.0, u));
+      float d, id, way;
+      if (r > 0.86) { float e = a * 4.138 + 0.5; d = min((r - 0.86) * 0.36, (0.5 - abs(fract(e) - 0.5)) * 0.085); id = 20.0 + floor(e); way = a * 40.0; }
+      else if (z < wide) { d = min(wide - z, (1.0 - f) * 0.083); if (u < 0.0 || u > 5.0) d = wide - z; id = floor(clamp(u, 0.0, 4.9)); way = vL.z * 95.0; }
+      else {
+        float e = min((0.37 - vL.x + (z - wide) * (vL.x + 0.02) * 1.5) / 0.166 + 0.5, 5.2);
+        float gap = e < 5.0 ? 0.5 - abs(fract(e) - 0.5) : 0.5; if (e > 4.6) gap = 0.5; if (e < 0.7) gap = min(gap, 0.5);
+        d = min(min(z - wide, (0.86 - r) * 0.36), gap * 0.166); id = 6.0 + floor(min(e, 4.6)) * 2.0 + step(0.0, vL.z); way = (vL.x + z * (vL.x + 0.02) * 1.5) * 80.0;
+      }
+      float own1 = hash21(vec2(id, 3.7)), ray = vnoise(vec2(way + own1 * 40.0, r * 5.0 + own1 * 9.0)), plate = smoothstep(0.0005, 0.0075, d);
+      c = mix(uBack, uSide, 0.7 * own1 * (1.0 - big.w)); c = mix(c, vec3(0.62, 0.33, 0.13), smoothstep(0.5, 0.85, ray) * 0.62); c *= 0.62 + 0.4 * big.w + 0.35 * (mid.w - 0.3);
+      c = mix(c, vec3(0.52, 0.36, 0.16), smoothstep(0.955, 1.0, r) * 0.6);
+      // Grooves, growth rings, and a little algae where the current doesn't scrub it off.
+      n = relief(n, plate * 0.0045 + 0.0022 * smoothstep(0.0, 0.05, d));
+      c *= mix(0.3, 1.0, plate) * (0.93 + 0.07 * sin(min(d, 0.05) * 330.0)); shade = mix(0.55, 1.0, plate);
+      float moss = smoothstep(0.52, 0.78, big.w * 0.75 + mid.w * 0.35 + 0.12 * smoothstep(0.1, -0.4, vL.x)) * 0.55; c = mix(c, vec3(0.13, 0.17, 0.055) * (0.6 + 0.8 * fine.w), moss);
+      rough = clamp(0.52 + 0.55 * (mid.w - 0.4) + moss * 0.6, 0.3, 1.0); bump = mid.xyz * 0.03 + fine.xyz * (0.02 + moss * 0.12);
+    } else if (vPart.x > 3.5 && vPart.x < 4.5) {
+      // Eye: dark, clear, under a heavy lid.
+      vec2 e = (vL.xy - vec2(${TURTLE_EYE.join(', ')})) / 0.021; float lid = max(smoothstep(0.28, 0.36, e.y - 0.12 * e.x), smoothstep(-0.52, -0.6, e.y));
+      c = mix(vec3(0.05, 0.03, 0.015), vec3(0.005), smoothstep(0.52, 0.44, length(e))); c = mix(c, vec3(0.2, 0.13, 0.07), lid); rough = mix(0.02, 0.7, lid); shade = 1.0 - 0.6 * smoothstep(0.1, 0.0, abs(e.y - 0.12 * e.x - 0.27));
+      own = vec3(0.75, 0.85, 0.8) * uLight * (1.0 - lid) * smoothstep(0.26, 0.14, length(e - vec2(0.12, 0.08))) * exp(-length(vW - uCam) * 0.02);
+    } else if (vPart.x > 4.5) {
+      // Pale belly plates.
+      float seam = min(abs(vL.z), abs(fract(vL.x * 6.0) - 0.5) / 6.0);
+      c = uBelly * (0.78 + 0.35 * big.w); c *= mix(0.62, 1.0, smoothstep(0.001, 0.006, seam)); rough = 0.6; bump = mid.xyz * 0.04;
+    } else {
+      // Skin: brown scales with cream between them, plain and pale underneath.
+      bool limb = vPart.x > 1.5; vec2 at = limb ? vec2(vPart.x * 11.0, vPart.y * 5.0 + sign(vN.y) * 9.0) : vec2(vL.x * 24.0, (vL.y * 0.8 + abs(vL.z)) * 24.0);
+      vec2 cell = tiles(at + (mid.xy - 0.0) * 0.05); float scale = smoothstep(0.05, 0.2, cell.x), under = limb ? smoothstep(-0.2, -0.6, dot(normalize(vN), vU)) : smoothstep(-0.012, -0.045, vL.y);
+      c = mix(vec3(0.56, 0.42, 0.23), mix(vec3(0.2, 0.095, 0.04), vec3(0.32, 0.16, 0.065), cell.y), scale); c *= 0.75 + 0.45 * big.w; c = mix(c, uBelly * 0.92, under * 0.85);
+      n = relief(n, scale * 0.0035 * (1.0 - under)); rough = 0.55 + 0.25 * (mid.w - 0.5); bump = mid.xyz * 0.035 + fine.xyz * 0.03;
+      if (limb) {
+        float s = vPart.x - 2.0; c = mix(c, vec3(0.6, 0.47, 0.25), 0.5 * smoothstep(0.86, 1.0, vPart.y)); thin = 0.35 * s;
+        shade *= mix(0.4, 1.0, smoothstep(0.0, 0.2, s)); // darker at the shoulder
+      } else {
+        // The horny beak and the line of the mouth.
+        float beak = smoothstep(0.735, 0.765, vL.x + 0.25 * (vL.y + 0.02)); c = mix(c, vec3(0.42, 0.29, 0.13) * (0.75 + 0.5 * big.w), beak); rough = mix(rough, 0.35, beak);
+        float line = -0.034 + 0.014 * smoothstep(0.8, 0.7, vL.x) - 0.03 * smoothstep(0.69, 0.61, vL.x), gap = smoothstep(0.0042, 0.0012, abs(vL.y - line)) * smoothstep(0.612, 0.63, vL.x);
+        shade *= 1.0 - 0.85 * gap; c *= 1.0 + 0.3 * smoothstep(0.012, 0.004, line - vL.y) * step(vL.y, line) * smoothstep(0.64, 0.67, vL.x);
+        float e = length(vL.xy - vec2(${TURTLE_EYE.join(', ')})); shade *= 1.0 - 0.55 * smoothstep(0.004, 0.0, abs(e - 0.0242));
+        shade *= mix(0.3, 1.0, smoothstep(0.36, 0.5, vL.x)); // darker where the neck goes in under the shell
+      }
+    }
+    own += waterColor(vW.y) * 0.12 * pow(1.0 - max(dot(n, v), 0.0), 3.0) * uLight * alpha;`,
 });

@@ -557,36 +557,6 @@ export function fishMaterial({ stripes = 0, glow = 0, vertical = 0, back = '#3c5
   });
 }
 
-export function makeTurtle() {
-  const g = new Group();
-  const shellTex = texture(256, 256, (c, w, h) => {
-    c.fillStyle = '#5b4a2c'; c.fillRect(0, 0, w, h); c.strokeStyle = '#2d2616'; c.lineWidth = 7;
-    for (let x = 0; x < 7; x++) for (let y = 0; y < 8; y++) { c.strokeRect(x * 40 + (y % 2) * 20 - 20, y * 32, 40, 32); }
-  });
-  const shell = std({ map: shellTex, roughness: 0.55 }), skin = std({ color: '#7f8a5b', roughness: 0.75, side: DoubleSide }), under = std({ color: '#d9cb93', roughness: 0.8 });
-  g.add(mesh(loft([
-    { x: -0.52, h: 0.03, b: 0.02, w: 0.05 }, { x: -0.42, h: 0.12, b: 0.06, w: 0.2 }, { x: -0.15, h: 0.21, b: 0.09, w: 0.36 }, { x: 0.15, h: 0.21, b: 0.09, w: 0.38 }, { x: 0.38, h: 0.13, b: 0.07, w: 0.28 }, { x: 0.46, h: 0.05, b: 0.04, w: 0.14 },
-  ], 26), shell));
-  g.add(mesh(new SphereGeometry(0.3, 20, 12), under, [0, -0.05, 0], [0, 0, 0], [1.35, 0.25, 1.05]));
-  g.add(mesh(loft([{ x: 0.4, h: 0.06, w: 0.07 }, { x: 0.52, y: 0.01, h: 0.07, w: 0.075 }, { x: 0.64, y: 0.02, h: 0.085, w: 0.08 }, { x: 0.73, y: 0.01, h: 0.06, w: 0.055 }, { x: 0.77, y: 0, h: 0.02, w: 0.025 }], 16), skin));
-  const flips = [];
-  const paddle = (x, z, s, len, wide, back) => {
-    const o = new Group(); o.position.set(x, -0.02, z);
-    o.add(mesh(loft([{ x: 0, h: 0.03, w: wide * 0.55 }, { x: len * 0.35, z: -0.03 - back * 0.06, h: 0.028, w: wide }, { x: len * 0.75, z: -0.1 - back * 0.1, h: 0.016, w: wide * 0.6 }, { x: len, z: -0.17 - back * 0.12, h: 0.004, w: wide * 0.12 }], 12), skin, [0, 0, 0], [0, -s * Math.PI / 2, 0], [1, 1, s]));
-    g.add(o); flips.push({ o, s, back }); return o;
-  };
-  paddle(0.27, 0.27, 1, 0.62, 0.11, 0.4); paddle(0.27, -0.27, -1, 0.62, 0.11, 0.4);
-  paddle(-0.36, 0.18, 1, 0.28, 0.08, 1); paddle(-0.36, -0.18, -1, 0.28, 0.08, 1);
-  g.userData.animate = (t) => {
-    flips.forEach(({ o, s, back }) => {
-      const k = Math.sin(t * 1.5 + back * 1.4);
-      o.rotation.x = -s * (0.12 + k * (back > 0.5 ? 0.18 : 0.52));
-      o.rotation.y = s * Math.cos(t * 1.5) * 0.18;
-    });
-  };
-  return g;
-}
-
 export function makeJelly(hue) {
   const g = new Group();
   const uniforms = { ...shared, uHue: { value: new Color(hue) }, uPhase: { value: Math.random() * TAU } };
