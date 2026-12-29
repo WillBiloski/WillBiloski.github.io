@@ -148,6 +148,7 @@ export class Splash {
     scene.add(this.crown, this.jet, this.spray, this.plume);
     this.sway = { y: 0, roll: 0, pitch: 0 };
     this.big = Array.from({ length: 3 }, () => ({ age: 9, x: 0, z: 0, k: 0 })); this.tiny = Array.from({ length: 5 }, () => ({ age: 9, x: 0, z: 0, k: 0 }));
+    this.rings = [...this.big, ...this.tiny];
     this.m = null; this.clear();
   }
 
@@ -156,7 +157,7 @@ export class Splash {
     this.h = this.vh = this.tear = this.rate = this.drip = this.dip = this.foam = 0; this.r = 0.34; this.lean = 0.3; this.idle = this.j = this.age = this.lap = this.rock = 9;
     this.x = this.z = this.jx = this.jz = this.fx = this.fz = 0; this.power = 1; this.mist = 0; this.owed = 0; this.low = null; this.rockK = 0;
     for (const q of [...this.drops, ...this.air]) q.on = 0;
-    for (const q of [...this.big, ...this.tiny]) q.age = 9;
+    for (const q of this.rings) q.age = 9;
     this.crown.visible = this.jet.visible = this.spray.visible = this.plume.visible = false; this.live = false;
     Object.assign(this.sway, { y: 0, roll: 0, pitch: 0 });
     this.u.uStir.value = 0; shared.uLap.value[1] = 0;
@@ -291,9 +292,9 @@ export class Splash {
   // Rings, foam, the dip where he enters, the lap at the front of the view, and the boat.
   surface(dt, glass) {
     const R = this.u.uRings.value; let on = 0;
-    [...this.big, ...this.tiny].forEach((q, i) => {
+    this.rings.forEach((q, i) => {
       q.age += dt; const tiny = i >= this.big.length, life = tiny ? 0.9 : 3.2, k = q.age < life && !(this.lite && tiny) ? q.k * smooth(0, 0.12, q.age) * (1 - q.age / life) ** 1.4 : 0;
-      R.set([q.x, q.z, q.age, k], i * 4); if (k > 0) on = 1;
+      const o = i * 4; R[o] = q.x; R[o + 1] = q.z; R[o + 2] = q.age; R[o + 3] = k; if (k > 0) on = 1;
     });
     const deep = this.m > 0 && this.m < 1 ? 0.55 * smooth(0, 0.3, this.m) : 0; this.dip += (deep - this.dip) * Math.min(1, dt * 5);
     this.u.uDip.value.set([this.x, this.z, 0.62, this.dip]);

@@ -450,7 +450,45 @@ export function createScene(canvas, { small, still }) {
     return true;
   }
 
-  // Builds every shader in the background, so nothing further down stutters the first time it is drawn.
-  const warm = () => renderer.compileAsync(scene, camera).then(() => school.warm());
-  return { resize, aim, update, setStill, trim, warm, renderer, ctx };
+  // Everything slow that only happens once: builds each shader, then draws one of each kind of thing while the canvas is
+  // still hidden. Left for later, it would freeze the page the first time something new comes into view.
+  async function prepare() {
+    const gl = renderer.getContext(), pause = () => new Promise((r) => { setTimeout(r, 5); }), lights = [sun, back, hemi, lampLight];
+    renderer.compile(scene, camera);
+    if (mirror.target) {
+      // Whatever the water reflects is drawn to a picture as well, with shaders of its own.
+      renderer.setRenderTarget(mirror.target);
+      for (const g of [boat.group, diver.group, hose, island]) renderer.compile(g, mirror.cam, scene);
+      renderer.setRenderTarget(null);
+    }
+    while (!renderer.info.programs.every((q) => q.isReady())) await pause();
+    school.warm();
+    const kinds = new Map(), hidden = [], cam = camera.clone(), LAYER = 2;
+    scene.traverse((o) => {
+      if (!o.visible) { hidden.push(o); o.visible = true; }
+      if (o.isMesh || o.isPoints) kinds.set([o.material.uuid, o.castShadow, o.layers.mask, ...Object.keys(o.geometry.attributes)].join(), o);
+    });
+    cam.layers.set(LAYER); for (const l of lights) l.layers.enable(LAYER);
+    const list = [...kinds.values()];
+    for (let i = 0, n = 2; i < list.length;) {
+      const from = performance.now(), some = list.slice(i, i + n), culled = some.map((o) => o.frustumCulled);
+      for (const o of some) { o.layers.enable(LAYER); o.frustumCulled = false; }
+      sun.shadow.needsUpdate = lampLight.shadow.needsUpdate = true;
+      renderer.render(scene, cam);
+      if (mirror.target) {
+        for (const o of some) if (!o.layers.isEnabled(mirror.layer)) o.layers.disable(LAYER);
+        renderer.setRenderTarget(mirror.target); renderer.render(scene, cam); renderer.setRenderTarget(null);
+      }
+      some.forEach((o, k) => { o.layers.disable(LAYER); o.frustumCulled = culled[k]; });
+      // Wait for the graphics chip to catch up, so the loader keeps moving.
+      const done = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush();
+      do await pause(); while (gl.getSyncParameter(done, gl.SYNC_STATUS) === gl.UNSIGNALED);
+      gl.deleteSync(done);
+      // Larger helpings when it keeps up, which it does on every visit but the first.
+      i += some.length; n = performance.now() - from < 60 ? n * 2 : 2;
+    }
+    for (const l of lights) l.layers.disable(LAYER);
+    for (const o of hidden) o.visible = false;
+  }
+  return { resize, aim, update, setStill, trim, prepare, renderer, ctx };
 }

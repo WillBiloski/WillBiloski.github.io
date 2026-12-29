@@ -7,7 +7,7 @@ import { drawWinters } from './winters.js';
 import { drawFilms } from './films.js';
 
 const $ = (s, el = document) => el.querySelector(s), $$ = (s, el = document) => [...el.querySelectorAll(s)];
-const root = document.documentElement;
+const root = document.documentElement, bar = $('.bar');
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 root.classList.add('js');
 gsap.registerPlugin(ScrollTrigger);
@@ -304,13 +304,14 @@ function placeSchool(scroll) {
 /* ---------- the loop ---------- */
 
 const gaugeDot = $('.gauge i'), gaugeNum = $('.gauge b');
-let last = 0, noted = -1, lastScroll = -1, drawn = false, feet = -1, waterCss = '', slow = 0, seen = 0;
+let last = 0, noted = -1, lastScroll = -1, ready = false, drawn = false, feet = -1, waterCss = '', slow = 0, seen = 0, rest = 0;
 function chrome(under, fraction, depth) {
   root.classList.toggle('under', under);
   root.classList.toggle('away', scrollY > layout.H * 0.12);
   // The bar takes the colour of whatever is behind it: sky first, then water, a shade darker for contrast.
   const w = under ? cssWater(fraction).map((v) => Math.round(v * 0.72)).join(' ') : '184 201 194';
-  if (w !== waterCss) root.style.setProperty('--water', (waterCss = w));
+  // Set on the bar alone: on the whole page, every change would restyle everything.
+  if (w !== waterCss) bar.style.setProperty('--water', (waterCss = w));
   const f = Math.round(depth * 3.281);
   if (f !== feet) { feet = f; gaugeNum.textContent = `${f} ft`; }
   gaugeDot.style.top = `${((scrollY / layout.max) * 100).toFixed(2)}%`;
@@ -321,28 +322,36 @@ function frame(now) {
   const scroll = scrollY;
   markTab();
   if (Math.abs(scroll - noted) > 2) { noted = scroll; notePlace(); }
-  if (!scene) {
+  if (!scene || !ready) {
     if (scroll !== lastScroll) { lastScroll = scroll; chrome(scroll > innerHeight * 0.62, scroll / layout.max, 0); }
     return;
   }
   if (open && drawn) return;
   if (still && !dirty && scroll === lastScroll) return;
+  rest = scroll === lastScroll ? rest + raw : 0;
   lastScroll = scroll; dirty = false;
   scene.aim(scroll);
   placeSchool(scroll);
   const out = scene.update(still ? 0 : Math.min(raw / 1000, 0.05), scroll, input);
   chrome(out.top > 0, out.top, out.depth);
-  if (!drawn) { drawn = true; loaded(); scene.warm(); }
+  if (!drawn) { drawn = true; root.classList.add('afloat'); loaded(); }
   // On slower machines, drop the reflection, then half the plants and passing fish, then the shadows, and only then some sharpness.
   if (!still && raw < 250) {
     seen++; if (raw > 26) slow++;
-    if (seen === 90) { if (slow > 40 && !scene.trim() && quality > 0.55) { quality *= 0.75; measure(); } seen = slow = 0; }
+    // Never during the jump, and never in the middle of a scroll: changing the size of the canvas costs a frame of its own.
+    if (seen >= 90 && slow <= seen * 0.45) seen = slow = 0;
+    else if (seen >= 90 && rest > 400 && (scroll < layout.H * 0.04 || scroll > layout.H * 1.45)) {
+      if (!scene.trim() && quality > 0.55) { quality *= 0.75; measure(); }
+      seen = slow = 0;
+    }
   }
 }
 
 setStill(still);
 measure();
 markTab();
+// The loader stays until the first dive can run without a hitch.
+scene?.prepare().catch(() => {}).then(() => { ready = dirty = true; });
 new ResizeObserver(() => { measure(); }).observe(document.body);
 let resizeTimer;
 addEventListener('resize', () => {
