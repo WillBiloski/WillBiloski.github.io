@@ -19,6 +19,6 @@ The words in `content.md` replace the ones in `index.html`, so make text changes
 - `edit.command`: copies the text into the page and shows it as you edit (Python, nothing to install)
 - `assets/css/site.css`: layout and colors
 - `assets/js/main.js`: scrolling, tabs, and the detail windows
-- `assets/js/scene.js`, `sea.js`, `models.js`, `life.js`, `animals.js`, `splash.js`, `island.js`, `seafloor.js`: the 3D scene, drawn in code
+- `assets/js/scene.js`, `sea.js`, `models.js`, `life.js`, `lettering.js`, `animals.js`, `splash.js`, `island.js`, `seafloor.js`: the 3D scene, drawn in code
 - `assets/js/winters.js`, `fares.js`, `films.js`: the three charts and their numbers. `chart.js` holds what they share
 - `assets/vendor/vendor.js`: [Three.js](https://threejs.org) and [GSAP](https://gsap.com)

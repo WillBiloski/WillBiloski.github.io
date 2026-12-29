@@ -5,10 +5,12 @@ import {
 } from '../vendor/vendor.js';
 import { shared, seaChunk } from './sea.js';
 import { makeJelly } from './models.js';
+import { lettering, FACE } from './lettering.js';
 import { fishGeometry, fishMaterial, spellerMaterial, whaleGeometry, whaleMaterial, turtleGeometry, turtleMaterial, beat } from './animals.js';
 
 const rand = (a, b) => a + Math.random() * (b - a);
 const TAU = Math.PI * 2;
+const BEAT = TAU * 4; // tail beats are counted up to here and start again, without a jump
 
 // How much of an animal to show: all of it in open water, none of it near a word. `w` and `h` are half its size.
 function open(ctx, x, y, z, w = 0, h = w) {
@@ -31,10 +33,10 @@ class Shoal {
     for (const k of ['position', 'normal', 'uv']) g.setAttribute(k, geometry.attributes[k]);
     this.pos = new Float32Array(count * 3);
     this.rot = new Float32Array(count * 3);
-    this.info = new Float32Array(count * 3).fill(1);
+    this.info = new Float32Array(count * 4).fill(1); // size, tail beat, how much shows, brightness
     this.aPos = new InstancedBufferAttribute(this.pos, 3).setUsage(DynamicDrawUsage);
     this.aRot = new InstancedBufferAttribute(this.rot, 3).setUsage(DynamicDrawUsage);
-    this.aInfo = new InstancedBufferAttribute(this.info, 3).setUsage(DynamicDrawUsage);
+    this.aInfo = new InstancedBufferAttribute(this.info, 4).setUsage(DynamicDrawUsage);
     g.setAttribute('iPos', this.aPos); g.setAttribute('iRot', this.aRot); g.setAttribute('iInfo', this.aInfo);
     g.instanceCount = count;
     this.mesh = new Mesh(g, material);
@@ -52,7 +54,7 @@ export class Passersby {
       const shoal = new Shoal(geo, mat, groups.reduce((s, q) => s + q.n, 0));
       for (const q of groups) {
         // A school is long and lens-shaped, thickest in the middle.
-        const fish = Array.from({ length: q.n }, () => { const u = rand(-1, 1), thick = 0.35 + 0.65 * Math.sqrt(1 - u * u); return { x: u * q.spread, y: rand(-1, 1) * q.spread * 0.36 * thick, z: rand(-1, 1) * q.spread * 0.5 * thick, s: q.size * rand(0.82, 1.18), p: rand(0, TAU), w: rand(0.7, 1.3) }; });
+        const fish = Array.from({ length: q.n }, () => { const u = rand(-1, 1), thick = 0.35 + 0.65 * Math.sqrt(1 - u * u); return { x: u * q.spread, y: rand(-1, 1) * q.spread * 0.36 * thick, z: rand(-1, 1) * q.spread * 0.5 * thick, s: q.size * rand(0.82, 1.18), p: rand(0, TAU), w: rand(0.7, 1.3), beat: rand(0, BEAT), rate: rand(7.6, 10.4) }; });
         this.groups.push({ ...q, shoal, fish, x: rand(-1, 1) * 12, dir: Math.random() < 0.5 ? -1 : 1, phase: rand(0, TAU) });
       }
       scene.add(shoal.mesh); this.shoals.push(shoal);
@@ -99,7 +101,8 @@ export class Passersby {
         // Heading, nose up or down, and the curve of the body through the turn.
         rot[a * 3] = g.dir > 0 ? turn : Math.PI - turn; rot[a * 3 + 1] = Math.max(-0.3, Math.min(0.3, pitch)); rot[a * 3 + 2] = Math.sin(late * wz + q * 1.7) * 0.3 * g.dir;
         f.show = ease(f.show, extra ? 0 : open(ctx, x, yy, z, f.s * 0.5, f.s * 0.2), dt, ctx);
-        info[a * 3] = f.show > 0.004 ? f.s : 0; info[a * 3 + 1] = f.p; info[a * 3 + 2] = f.show;
+        f.beat = (f.beat + dt * f.rate) % BEAT;
+        info[a * 4] = f.show > 0.004 ? f.s : 0; info[a * 4 + 1] = f.beat; info[a * 4 + 2] = f.show;
       }
     }
     for (const s of this.shoals) { s.mesh.geometry.instanceCount = s.used; s.mesh.visible = s.used > 0; if (s.used) s.flush(); }
@@ -109,70 +112,43 @@ export class Passersby {
 
 /* ---------- the school that spells ---------- */
 
-const sampler = document.createElement('canvas');
-
-// Fits a word to the box and returns fish positions that fill its letters. Every stretch of ink in a row starts and
-// ends with a fish, and rows line up with the top and bottom of the letters, so the edges come out crisp.
-function lettering(word, n, maxW, maxH) {
-  const c = sampler, k = c.getContext('2d', { willReadFrequently: true });
-  // Short words get more pixels, because their fish are smaller next to the letters.
-  const size = 240 * Math.min(3, Math.max(1, 9 / word.length)), gap = size * 0.06, font = `800 ${size}px "Archivo", "Arial Black", sans-serif`;
-  k.font = font;
-  const widths = [...word].map((ch) => k.measureText(ch).width);
-  const w = Math.ceil(widths.reduce((s, v) => s + v + gap, 0)) + 20;
-  // Stretch letters upwards when the box is taller than the word, so long words stay readable on phones.
-  const tall = Math.min(1.75, Math.max(1, (maxH / maxW) * (w / size) * 0.8));
-  const h = Math.ceil(size * 1.12 * tall), base = size * 0.86 * tall, cap = k.measureText('H').actualBoundingBoxAscent * tall;
-  c.width = w; c.height = h;
-  k.font = font; k.textBaseline = 'alphabetic'; k.fillStyle = '#000';
-  k.setTransform(1, 0, 0, tall, 0, 0);
-  let at = 10;
-  [...word].forEach((ch, i) => { k.fillText(ch, at, size * 0.86); at += widths[i] + gap; });
-  k.setTransform(1, 0, 0, 1, 0, 0);
-  const data = k.getImageData(0, 0, w, h).data;
-  const fill = (len) => {
-    const pts = [], s = cap / Math.max(3, Math.round(cap / (len * 0.4)));
-    for (let y = base - s * (Math.floor(base / s) - 0.5); y < h; y += s) {
-      const row = (y | 0) * w; let from = -1;
-      for (let x = 0; x <= w; x++) {
-        const ink = x < w && data[(row + x) * 4 + 3] > 128;
-        if (ink && from < 0) from = x;
-        else if (!ink && from >= 0) {
-          const wide = x - from, many = Math.max(1, Math.round(wide / len));
-          if (wide > len * 0.4) for (let i = 0; i < many; i++) pts.push([many === 1 ? from + wide / 2 : from + len / 2 + ((wide - len) * i) / (many - 1), y]);
-          from = -1;
-        }
-      }
-    }
-    return pts;
-  };
-  // The biggest fish that still fit all the letters, then the closest count to the whole school.
-  let lo = 2, hi = 160;
-  for (let i = 0; i < 12; i++) { const m = (lo + hi) / 2; fill(m).length > n ? (lo = m) : (hi = m); }
-  let len = hi, pts = fill(hi);
-  for (let i = -10; i < 10; i++) { const m = hi * (1 + i * 0.004), p = fill(m); if (p.length <= n && p.length > pts.length) { pts = p; len = m; } }
-  const scale = Math.min(maxW / w, maxH / (size * 0.95 * tall));
-  return { size: len * scale, points: pts.map(([x, y]) => [(x - w / 2) * scale, (h * 0.47 - y) * scale]).sort((a, b) => a[0] - b[0]) };
-}
-
 export class SpellingSchool {
   constructor(scene, small) {
-    const n = (this.n = small ? 1000 : 1300);
+    const n = (this.n = small ? 1000 : 1300), vary = (this.vary = small ? 0.45 : 1);
     this.mat = spellerMaterial();
     this.shoal = new Shoal(fishGeometry('menhaden', 0), this.mat, n);
     scene.add(this.shoal.mesh);
     this.f = Array.from({ length: n }, () => ({
-      x: rand(-7, 7), y: rand(-3, 3), z: rand(-4, 0), vx: 0, vy: 0, vz: 0, s: 0.2, yaw: 0, p: rand(0, TAU), r: rand(0.55, 1), w: rand(0.8, 1.25), h: rand(-1, 1), slot: -1, side: 1, wait: 0, show: 1,
+      x: rand(-7, 7), y: rand(-3, 3), z: rand(-4, 0), vx: 0, vy: 0, vz: 0, s: 0.2, yaw: 0, pitch: 0, p: rand(0, TAU), r: rand(0.55, 1), w: rand(0.8, 1.25), h: rand(-1, 1), slot: -1, side: 1, wait: 0, show: 1,
+      beat: rand(0, BEAT), rate: rand(5.6, 10.8), tone: 0.96 + rand(-0.12, 0.1) * vary, // tail timing and brightness, a little different for each
     }));
-    this.word = null; this.now = null; this.clock = 0; this.turn = 1; this.cache = new Map(); this.asleep = false;
+    this.word = null; this.now = null; this.clock = 0; this.turn = 1; this.asleep = false;
+    this.cache = new Map(); this.words = []; this.tall = 0.4; this.job = null;
+    this.wave = 9; this.lull = 5; // the ripple: how long it has been running, and how long until the next
   }
   spell(word) { this.word = word; }
-  reset() { this.cache.clear(); this.now = null; }
-  // The first word takes far longer to measure than the rest, so do a trial one before anyone gets there.
-  warm() { lettering('Python', this.n, 5, 1.5); }
-  shape(word, s) {
-    const key = `${word}|${s.w.toFixed(2)}|${s.h.toFixed(2)}`;
-    if (!this.cache.has(key)) this.cache.set(key, lettering(word, this.n, s.w, s.h));
+  // The words to get ready, and the shape of the box they have to fit.
+  plan(words, tall) {
+    this.words = words; if (tall > 0) this.tall = tall;
+    this.face = document.fonts.check(FACE) ? 1 : 0; // the letters change shape once their font arrives
+    if (this.cache.size > 40) this.cache.clear();
+  }
+  key(word) { return `${word}|${this.tall.toFixed(3)}|${this.face}`; }
+  // Works on the next word for a few milliseconds. Returns false once they are all done.
+  work(ms) {
+    const end = performance.now() + ms;
+    do {
+      if (!this.job) {
+        const word = this.words.find((q) => !this.cache.has(this.key(q))); if (!word) return false;
+        this.job = { key: this.key(word), run: lettering(word, this.n, this.tall, this.vary) };
+      }
+      const r = this.job.run.next(); if (r.done) { this.cache.set(this.job.key, r.value); this.job = null; }
+    } while (performance.now() < end);
+    return true;
+  }
+  shape(word) {
+    const key = this.key(word);
+    if (!this.cache.has(key)) { const run = lettering(word, this.n, this.tall, this.vary); let r; do r = run.next(); while (!r.done); this.cache.set(key, r.value); }
     return this.cache.get(key);
   }
   // Gives every place in the letters to a fish already on that side of the word. The few left over leave by the nearest side.
@@ -186,6 +162,7 @@ export class SpellingSchool {
   }
   update(dt, t, ctx) {
     const { visW, visH, camY } = ctx, s = ctx.school;
+    if (!ctx.still) this.work(2);
     if (!s.near) {
       if (!this.asleep) { this.shoal.mesh.visible = false; this.asleep = true; this.now = null; }
       return;
@@ -194,12 +171,12 @@ export class SpellingSchool {
       this.asleep = false; this.shoal.mesh.visible = true;
       for (const f of this.f) { f.x = rand(-1, 1) * visW * 0.7; f.y = s.free + rand(-1, 1) * Math.min(1, s.h * 0.3); f.z = rand(-5, -1); f.vx = f.vy = f.vz = 0; f.slot = -1; f.show = 1; }
     }
-    // Work out one word ahead per frame, so a change never has to wait for its letters.
-    const next = s.words.find((q) => !this.cache.has(`${q}|${s.w.toFixed(2)}|${s.h.toFixed(2)}`));
-    if (next && !ctx.still) this.shape(next, s);
-    const word = s.active ? this.word : null, shape = word ? this.shape(word, s) : null;
+    const word = s.active ? this.word : null, shape = word ? this.shape(word) : null;
     if (shape && (word !== this.now || this.fit !== shape)) this.assign(shape, !this.now || word === this.now);
     this.now = word; this.fit = shape; this.clock += dt;
+    // Now and then a faint ripple runs through the word.
+    this.wave += dt / 2.8; if (this.wave > 1.2 && (this.lull -= dt) < 0) { this.wave = -0.2; this.lull = rand(6, 12); this.way = Math.random() < 0.5 ? -1 : 1; }
+    const front = (this.wave - 0.5) * (this.way || 1), len = shape ? shape.size * s.w : 0;
     const { pos, rot, info } = this.shoal;
     const step = Math.min(dt, 0.033);
     const px = ctx.px, py = ctx.py - camY;
@@ -209,9 +186,13 @@ export class SpellingSchool {
     this.f.forEach((f, i) => {
       f.y += carry;
       const q = shape && f.slot >= 0 ? shape.points[f.slot] : null, loose = shape && this.clock < f.wait;
-      let tx, ty, tz, ts, stiff, damp, show = 1;
+      let tx, ty, tz, ts, stiff, damp, show = 1, tilt = 0, face = 0, swell = 0;
       if (q) {
-        tx = s.x + q[0] + Math.sin(t * 1.1 + f.p) * 0.004; ty = s.y + q[1] + Math.cos(t * 0.9 + f.p) * 0.003; tz = 0.1; ts = shape.size; stiff = 44 * f.w; damp = 1.85 * Math.sqrt(stiff);
+        // Each drifts a little around its place, less on the edges so the outline stays crisp.
+        const go = ctx.still ? 0 : len * (q[4] ? 0.07 : 0.17) * this.vary, a = Math.sin(t * (0.5 + 0.4 * f.w) + f.p), b = Math.cos(t * (0.8 + 0.3 * f.r) + f.p * 3);
+        const u = (q[0] - front) / 0.07; swell = u * u < 9 && !ctx.still ? Math.exp(-u * u) : 0;
+        tx = s.x + q[0] * s.w + a * go; ty = s.y + q[1] * s.w + b * go * 0.5 + swell * len * 0.16; tz = 0.1 + f.h * 0.05; ts = q[2] * s.w; stiff = 44 * f.w; damp = 1.85 * Math.sqrt(stiff);
+        tilt = q[3] + (ctx.still ? 0 : b * 0.04 + swell * 0.1); face = (q[5] ? Math.PI : 0) + f.h * 0.16;
       } else if (shape) {
         // No place in this word: out to the side and gone.
         tx = s.x + f.side * (s.w * 0.5 + 1.8 + f.r); ty = s.y + f.h * s.h * 0.4; tz = -1.5; ts = 0.2; stiff = 7; damp = 4.4; show = 0;
@@ -220,7 +201,7 @@ export class SpellingSchool {
         const a = t * 0.42 * f.w + f.p, R = Math.min(visW * 0.3, 3.4) * f.r + 0.4;
         tx = Math.cos(a) * R; ty = s.free + Math.sin(a * 2 + f.p) * 0.2 + f.h * room; tz = -2.4 + Math.sin(a) * R * 0.5; ts = 0.27; stiff = 3.4 * f.w; damp = 2.6;
       }
-      if (ctx.still) { f.x = tx; f.y = ty; f.z = tz; f.s = ts; f.show = show; f.yaw = f.vx = f.vy = f.vz = 0; }
+      if (ctx.still) { f.x = tx; f.y = ty; f.z = tz; f.s = ts; f.show = show; f.yaw = face; f.pitch = tilt; f.vx = f.vy = f.vz = 0; }
       if (loose) {
         // Between words the school breaks up and swirls for a moment.
         const u = (f.x - s.x) / (s.w * 0.5), v = (f.y - s.y) / (s.h * 0.5), go = Math.min(1, step * 9);
@@ -236,11 +217,13 @@ export class SpellingSchool {
       f.s += (ts - f.s) * Math.min(1, step * 7);
       f.show += Math.max(-step * 1.5, Math.min(step * 3.5, show - f.show));
       const sp = Math.hypot(f.vx, f.vz), home = q && sp < 0.6 && !loose;
-      let da = (home ? 0 : Math.atan2(-f.vz, f.vx)) - f.yaw; da -= Math.round(da / TAU) * TAU;
+      let da = (home ? face : Math.atan2(-f.vz, f.vx)) - f.yaw; da -= Math.round(da / TAU) * TAU;
       f.yaw += da * Math.min(1, step * 11);
+      f.pitch += ((home ? tilt : Math.max(-0.7, Math.min(0.7, Math.atan2(f.vy, sp + 0.4)))) - f.pitch) * Math.min(1, step * 9);
+      f.beat = (f.beat + step * f.rate * (1 + Math.min(1.2, sp * 0.4))) % BEAT;
       pos[i * 3] = f.x; pos[i * 3 + 1] = camY + f.y; pos[i * 3 + 2] = f.z;
-      rot[i * 3] = f.yaw; rot[i * 3 + 1] = home ? 0 : Math.max(-0.7, Math.min(0.7, Math.atan2(f.vy, sp + 0.4)));
-      info[i * 3] = f.show > 0.004 ? f.s : 0; info[i * 3 + 1] = f.p; info[i * 3 + 2] = f.show;
+      rot[i * 3] = f.yaw; rot[i * 3 + 1] = f.pitch;
+      info[i * 4] = f.show > 0.004 ? f.s : 0; info[i * 4 + 1] = f.beat; info[i * 4 + 2] = f.show; info[i * 4 + 3] = f.tone + swell * 0.1;
     });
     this.shoal.flush();
   }

@@ -74,7 +74,7 @@ const move = (g, f) => { const p = g.attributes.position; for (let i = 0; i < p.
 /* ---------- the shared shader ---------- */
 
 // One shader for every fish and whale. Each instance has a position, a heading (yaw, pitch, bend) and its
-// size, phase and how much of it shows. `skin` paints one kind: it can change the colour c, how rough and
+// size, tail beat, how much of it shows and how bright it is. `skin` paints one kind: it can change the colour c, how rough and
 // shaded it is, its bump, and the light it lets through, reflects or gives off.
 export function animal({ key, skin, pars = '', bend = '', back, side, belly, density = 0.09, whale = false, solid = whale || !!bend, wag = 1, uniforms = {} }) {
   const m = new ShaderMaterial({
@@ -85,20 +85,20 @@ export function animal({ key, skin, pars = '', bend = '', back, side, belly, den
       uLight: { value: 1 }, uDensity: { value: density },
     },
     vertexShader: /* glsl */ `
-      attribute vec3 iPos, iRot, iInfo;
+      attribute vec3 iPos, iRot; attribute vec4 iInfo;
       uniform float uTime;
-      varying vec3 vN, vW, vL, vF, vU; varying vec2 vPart; varying float vShow;
+      varying vec3 vN, vW, vL, vF, vU; varying vec2 vPart; varying float vShow, vTone;
       ${bend && pars}
       // The bend starts behind the head and grows towards the tail.
       float swim(float x) {
         float tail = smoothstep(0.42, -0.52, x);
         ${whale ? 'return sin(x * 5.5 + uTime * 1.3 + iInfo.y) * (0.014 + 0.08 * tail * tail);'
-    : 'return sin(x * 5.5 + uTime * (7.6 + 2.8 * fract(iInfo.y * 3.7)) + iInfo.y) * (0.012 + 0.1 * tail * tail) * WAG + iRot.z * tail * tail * 0.4;'.replace('WAG', wag.toFixed(2))}
+    : 'return sin(x * 5.5 + iInfo.y) * (0.012 + 0.1 * tail * tail) * WAG + iRot.z * tail * tail * 0.4;'.replace('WAG', wag.toFixed(2))}
       }
       void main() {
-        vec3 p = position, n = normal; vL = position; vPart = uv; vShow = iInfo.z;
+        vec3 p = position, n = normal; vL = position; vPart = uv; vShow = iInfo.z; vTone = iInfo.w;
         ${bend || `float w = swim(p.x), slope = (swim(p.x + 0.01) - w) / 0.01;
-        ${whale ? '' : 'if (uv.x > 1.5 && uv.x < 3.5 && abs(p.z) > 0.02) p.y += 0.12 * (uv.x - 2.0) * (uv.x - 2.0) * sin(uTime * 2.6 + iInfo.y * 5.0); // side fins scull'}
+        ${whale ? '' : 'if (uv.x > 1.5 && uv.x < 3.5 && abs(p.z) > 0.02) p.y += 0.12 * (uv.x - 2.0) * (uv.x - 2.0) * sin(iInfo.y * 0.25); // side fins scull'}
         ${whale ? 'p.y += w; n.x -= slope * n.y;' : 'p.z += w; n.x -= slope * n.z;'}`}
         p *= iInfo.x;
         float cy = cos(iRot.x), sy = sin(iRot.x), cp = cos(iRot.y), sp = sin(iRot.y);
@@ -110,7 +110,7 @@ export function animal({ key, skin, pars = '', bend = '', back, side, belly, den
     fragmentShader: /* glsl */ `
       ${seaChunk}
       uniform vec3 uBack, uSide, uBelly; uniform float uLight, uDensity;
-      varying vec3 vN, vW, vL, vF, vU; varying vec2 vPart; varying float vShow;
+      varying vec3 vN, vW, vL, vF, vU; varying vec2 vPart; varying float vShow, vTone;
       // Tilts a normal by the slope of a height, for grooves and scales that have no simple formula.
       vec3 relief(vec3 n, float h) {
         vec3 dx = dFdx(vW), dy = dFdy(vW), a = cross(dy, n), b = cross(n, dx); float k = dot(dx, a);
@@ -520,5 +520,6 @@ export const spellerMaterial = () => animal({
       float h = vPart.y; c = mix(uSide, uBack, smoothstep(0.35, 0.95, h) * 0.8); rough = 0.4;
       c *= 1.0 - 0.45 * smoothstep(0.012, 0.0, abs(length((vL.xy - vec2(0.37, -0.012)) * vec2(1.0, 0.8)) - 0.09)) * step(vL.x, 0.36);
       c = mix(c, vec3(0.02, 0.05, 0.05), smoothstep(0.027, 0.018, length(vL.xy - vec2(0.402, 0.008))));
-    } else { c = mix(uSide, uBack, 0.35); thin = 0.5; alpha *= 0.92; }`,
+    } else { c = mix(uSide, uBack, 0.35); thin = 0.5; alpha *= 0.92; }
+    c *= vTone;`,
 });

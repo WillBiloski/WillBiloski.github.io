@@ -39,7 +39,7 @@ function measure() {
   layout.W = canvas.clientWidth || root.clientWidth; layout.H = canvas.clientHeight || innerHeight;
   layout.max = Math.max(1, root.scrollHeight - innerHeight);
   const wide = layout.W / layout.H > 0.95 && layout.W > 900;
-  layout.wide = wide; layout.quality = quality;
+  layout.wide = wide; layout.quality = quality; layout.words = input.school.words; layout.box = schoolBox.offsetHeight / schoolBox.offsetWidth;
   layout.stops = stops.filter((s) => s.dataset[wide ? 'diver' : 'diverSmall']).map((s) => {
     const [x, y, yaw] = s.dataset[wide ? 'diver' : 'diverSmall'].split(',').map(Number);
     // When he makes the move, in screens either side of the stop's top edge.

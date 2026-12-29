@@ -184,7 +184,7 @@ export function createScene(canvas, { small, still }) {
     boat.group.position.set(L.wide ? Math.min(2.7, 7.7 * camera.aspect * 0.24) : 0.68, 0, -0.6);
     sea.material.uniforms.uBoatX.value = boat.group.position.x;
     bubbles.uPx.value = (L.H * renderer.getPixelRatio()) / (2 * TAN);
-    school.reset();
+    school.plan(layout.words, layout.box);
   }
 
   // Points the sun's shadows have to cover: the hull and keel, the sails, and the arc of the jump.
@@ -461,8 +461,8 @@ export function createScene(canvas, { small, still }) {
       for (const g of [boat.group, diver.group, hose, island]) renderer.compile(g, mirror.cam, scene);
       renderer.setRenderTarget(null);
     }
-    while (!renderer.info.programs.every((q) => q.isReady())) await pause();
-    school.warm();
+    // The letters get worked out meanwhile.
+    while (!renderer.info.programs.every((q) => q.isReady())) { school.work(6); await pause(); }
     const kinds = new Map(), hidden = [], cam = camera.clone(), LAYER = 2;
     scene.traverse((o) => {
       if (!o.visible) { hidden.push(o); o.visible = true; }
