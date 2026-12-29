@@ -46,6 +46,18 @@ function measure() {
     const [from, to] = ((!wide && s.dataset.whenSmall) || s.dataset.when || '-0.45,0.4').split(',').map(Number);
     return { id: s.id || s.className, x, y, yaw, top: middle(s) - s.offsetHeight / 2, from, to };
   });
+  if (scene && spelling()) {
+    // What the loose fish have to swim around, measured from the middle of the word in page widths: left, bottom, right, top.
+    const o = schoolBox.getBoundingClientRect(), cx = o.left + o.width / 2, cy = o.top + o.height / 2, text = document.createRange();
+    input.school.keep = [$('h2', skills), ...picks, ...$$('.skillset li, .also', skills)].map((el) => {
+      text.selectNodeContents(el); const q = el.tagName === 'BUTTON' ? el.getBoundingClientRect() : text.getBoundingClientRect();
+      return [(q.left - cx) / layout.W, (cy - q.bottom) / layout.W, (q.right - cx) / layout.W, (cy - q.top) / layout.W];
+    });
+    const top = stage.getBoundingClientRect().top, below = $('.panel', skills).getBoundingClientRect().top;
+    input.school.keep.push([-1, (cy - top - bar.offsetHeight) / layout.W, 1, 1]);
+    if (!wide) input.school.keep.push([-1, -9, 1, (cy - below) / layout.W]); // on a phone, all of it from the buttons down
+    input.school.rest = 0.5 - (cy - top) / layout.H;
+  }
   scene?.resize(layout);
   dirty = true;
 }
@@ -284,7 +296,7 @@ mm.add('(prefers-reduced-motion: no-preference)', () => {
 
 /* ---------- pointer ---------- */
 
-const input = { x: 9, y: 9, word: '', school: { near: false, active: false, x: 0, y: 0, w: 5, h: 1.5, free: 0, words: picks.map((b) => b.textContent) } };
+const input = { x: 9, y: 9, word: '', school: { near: false, active: false, x: 0, y: 0, w: 5, h: 1.5, free: 0, keep: [], rest: 0, words: picks.map((b) => b.textContent) } };
 addEventListener('pointermove', (e) => { if (e.pointerType === 'touch') return; input.x = (e.clientX / layout.W) * 2 - 1; input.y = 1 - (e.clientY / layout.H) * 2; }, { passive: true });
 document.addEventListener('pointerleave', () => { input.x = input.y = 9; });
 

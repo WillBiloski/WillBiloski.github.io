@@ -126,7 +126,7 @@ export function createScene(canvas, { small, still }) {
   const splash = new Splash(scene, bubbles.uPx, sea, small), silt = new Silt(scene, bubbles.uPx);
   scene.add(makePlankton(bubbles.uPx, small ? 260 : 520));
 
-  const ctx = { visW: 1, visH: 1, camZ: 11, camY: 0, floorY: -90, px: 999, py: 999, school: { near: false, active: false, x: 0, y: 0, w: 5, h: 1.5, free: 0, words: [] }, quiet: { on: 0, x: 0, y: 0, w: 1, h: 1 } };
+  const ctx = { visW: 1, visH: 1, camZ: 11, camY: 0, floorY: -90, px: 999, py: 999, school: { near: false, active: false, x: 0, y: 0, w: 5, h: 1.5, free: 0, words: [] }, quiet: { on: 0, x: 0, y: 0, w: 1, h: 1 }, diver: { x: 0, y: 0 } };
   const L = { W: 1, H: 1, wide: true, max: 1, stops: [] };
   const P = { ...POSES.stand };
   const body = { low: 0, high: 0, x: 0, z: 0, up: 0, head: new Vector3() }, calm = {}; // for the splash
@@ -421,6 +421,7 @@ export function createScene(canvas, { small, still }) {
     lampLight.shadow.intensity = lampShade; lampLight.shadow.needsUpdate = lampShade > 0 && cuts < 3;
     if (inWater && !still) { diver.joints.head.getWorldPosition(tmp); bubbles.breathe(dt, tmp.x - 0.15, tmp.y + 0.15, tmp.z + 0.12, Math.max(0, d.vy)); }
     Object.assign(ctx.school, input.school);
+    ctx.diver.x = d.x; ctx.diver.y = d.y - cam.y;
     // Water around a word is kept clear, and dimmed a little.
     const q = ctx.quiet, spell = ctx.school, on = spell.active ? 1 : 0;
     q.on = still ? on : q.on + clamp(on - q.on, -dt * 2, dt * 2.6);

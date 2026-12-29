@@ -112,8 +112,7 @@ export function* lettering(word, n, tall, vary = 1) {
   [...word].forEach((ch, i) => { k.fillText(ch, at, size * 0.86); at += widths[i] + gap; });
   const ink = k.getImageData(0, 0, w, h).data; yield;
   const d = yield* depths(ink, w, h);
-  let area = 0, x0 = w, x1 = 0, y0 = h, y1 = 0;
-  for (let i = 0; i < d.length; i++) if (d[i] > 0) { area++; const x = i % w, y = (i / w) | 0; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  let area = 0; for (let i = 0; i < d.length; i++) if (d[i] > 0) area++;
   // The biggest fish that still fill the letters without running out.
   let len = Math.sqrt(area / n) * 1.02, best = null;
   for (let i = 0; i < 7; i++) {
@@ -132,7 +131,12 @@ export function* lettering(word, n, tall, vary = 1) {
     const thin = deep(x, y) < L * 0.42 ? 0.88 : 1, s = 1 + (edge ? rnd() * 0.18 - 0.16 : rnd() * 0.24 - 0.08) * vary;
     return [(x / SLIM - full / 2) * scale, (h * 0.47 - y) * scale, (L / SLIM) * scale * s * thin, Math.max(-0.24, Math.min(0.24, lean * 0.13 + (rnd() + rnd() - 1) * 0.2 * vary)), edge ? 1 : 0, !edge && rnd() < 0.03];
   }).sort((a, b) => a[0] - b[0]);
-  // The letters' own outline box, for things that have to keep clear of them.
-  const box = { l: (x0 / SLIM - full / 2) * scale, r: (x1 / SLIM - full / 2) * scale, t: (h * 0.47 - y0) * scale, b: (h * 0.47 - y1) * scale };
-  return { size: (L / SLIM) * scale, points: fish, box, letter: (full / word.length) * scale };
+  // A box around each letter (left, bottom, right, top), for things that have to keep clear of them.
+  const boxes = []; at = 10;
+  widths.forEach((wide) => {
+    const l = (at - full / 2) * scale, r = l + wide * scale; let low = 9, high = -9;
+    for (const [x, y] of fish) if (x > l && x < r) { low = Math.min(low, y); high = Math.max(high, y); }
+    boxes.push([l, low, r, high]); at += wide + gap;
+  });
+  return { size: (L / SLIM) * scale, points: fish, boxes, letter: (full / word.length) * scale, cap: size * 0.7 * up * scale };
 }

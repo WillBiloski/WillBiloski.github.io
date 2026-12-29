@@ -6,6 +6,7 @@ import {
 import { shared, seaChunk } from './sea.js';
 import { makeJelly } from './models.js';
 import { lettering, FACE } from './lettering.js';
+import { Swimmers, soft } from './swim.js';
 import { fishGeometry, fishMaterial, spellerMaterial, whaleGeometry, whaleMaterial, turtleGeometry, turtleMaterial, beat } from './animals.js';
 
 const rand = (a, b) => a + Math.random() * (b - a);
@@ -112,11 +113,126 @@ export class Passersby {
 
 /* ---------- the school that spells ---------- */
 
+// A few fish that don't spell anything. They loop slowly around the word in ones, twos and threes, and keep well clear of it.
+class Strays {
+  constructor(small) {
+    this.groups = (small ? [2, 2, 1] : [3, 2, 2, 1, 1, 1]).map((n) => ({ n, on: false, x: 0, y: 0, w: 1, h: 0.3, q: rand(0, TAU), p: rand(0, TAU), way: Math.random() < 0.5 ? -1 : 1 }));
+    this.f = this.groups.flatMap((g) => Array.from({ length: g.n }, () => ({
+      g, size: rand(0.13, 0.23), pace: rand(0.3, 0.55), p: rand(0, TAU), side: rand(0, TAU), show: 0, tone: rand(0.74, 0.86), beat: rand(0, BEAT), rate: rand(6, 9), lead: null, to: null, fresh: true,
+    })));
+    this.n = this.f.length; this.swim = new Swimmers(this.n, { turn: 2.6 });
+    this.apart = small ? 0.5 : 1; // on a phone they have to share the open water
+    this.keep = new Float32Array(4 * 40); this.kept = 0; this.fixed = 0; this.next = rand(9, 15); this.word = null;
+  }
+  // How far a point is from everything it must stay out of, and which way is out.
+  room(x, y) {
+    let best = 9; const k = this.keep; this.outX = 0; this.outY = 1;
+    for (let i = 0; i < this.kept; i += 4) {
+      const dx = Math.max(k[i] - x, 0, x - k[i + 2]), dy = Math.max(k[i + 1] - y, 0, y - k[i + 3]); let d = Math.hypot(dx, dy);
+      if (d > 0) { if (d < best) { best = d; this.outX = (x < k[i] ? -dx : dx) / d; this.outY = (y < k[i + 1] ? -dy : dy) / d; } continue; }
+      // Inside: out by the nearest side.
+      const l = x - k[i], b = y - k[i + 1], r = k[i + 2] - x, t = k[i + 3] - y; d = Math.min(l, b, r, t);
+      if (-d < best) { best = -d; this.outX = d === l ? -1 : d === r ? 1 : 0; this.outY = this.outX ? 0 : d === b ? -1 : 1; }
+    }
+    return best;
+  }
+  put(l, b, r, t) { const k = this.keep, i = this.kept; if (i + 4 > k.length) return; k[i] = l; k[i + 1] = b; k[i + 2] = r; k[i + 3] = t; this.kept += 4; }
+  // Notes what is in the way, measured from the middle of the word: its letters, the text and buttons around it, and the diver.
+  survey(shape, s, ctx) {
+    this.kept = 0;
+    let m = shape.cap * s.w * 0.5 + 0.1; for (const [l, b, r, t] of shape.boxes) this.put(l * s.w - m, b * s.w - m, r * s.w + m, t * s.w + m);
+    m = 0.14; const u = ctx.visW; for (const [l, b, r, t] of s.keep) this.put(l * u - m, b * u - m, r * u + m, t * u + m);
+    this.fixed = this.kept;
+  }
+  diver(s, ctx) { this.kept = this.fixed; const x = ctx.diver.x - s.x, y = ctx.diver.y - s.y; this.put(x - 0.95, y - 1.35, x + 0.95, y + 1.2); this.put(x - 0.4, y, x + 0.75, y + 9); }
+  // How far a group can roam from a spot before something is in the way.
+  reach(x, y, dx, dy, most) { let k = 0; while (k < most && this.room(x + dx * (k + 0.15), y + dy * (k + 0.15)) > 0.12) k += 0.15; return k; }
+  clear(x, y, X, Y) { for (let k = 0; k <= 1; k += 0.05) if (this.room(x + (X - x) * k, y + (Y - y) * k) < 0.1) return false; return true; }
+  // Finds each group a stretch of open water, the nearer the word the better. Any without room sit this one out.
+  settle(s, ctx) {
+    const W = ctx.visW / 2, H = ctx.visH / 2, Y = s.rest * ctx.visH; // where the word sits once the page has stopped
+    for (const g of this.groups) { g.was = g.on; g.wx = g.x; g.wy = g.y; g.on = false; }
+    for (const g of this.groups) {
+      const need = 0.16 + g.n * 0.05; let best = -9;
+      for (let i = 0; i < 100; i++) {
+        // Where it is now counts for something, so it only moves for a better place.
+        const here = !i && g.was; let x = here ? g.wx : rand(-W, W) - s.x; const y = here ? g.wy : rand(-H, H) * 0.96 - Y, v = this.room(x, y); if (v < need) continue;
+        // Up to a little way out of the frame at the sides.
+        const l = Math.min(this.reach(x, y, -1, 0, 1.3), x + s.x + W + 0.25), r = Math.min(this.reach(x, y, 1, 0, 1.3), W + 0.25 - x - s.x), w = (l + r) / 2; if (w < 0.3) continue;
+        x += (r - l) / 2; let near = 9; for (const o of this.groups) if (o.on) near = Math.min(near, Math.hypot((o.x - x) / (o.w + w), (o.y - y) / 1.2)); if (near < this.apart) continue;
+        const score = Math.min(w, 1.2) + Math.min(v, 0.7) - 0.3 * Math.hypot(x, y) + rand(0, 0.4) + (here ? 0.3 : 0);
+        if (score > best) { best = score; g.on = true; g.x = x; g.y = y; g.w = Math.min(w, 1.25) - 0.05; g.h = Math.min(v, 0.75) - 0.05; }
+      }
+    }
+    // Fish whose group found no room join one that did.
+    const some = this.groups.filter((g) => g.on);
+    for (const f of this.f) if (!f.g.on) { const g = some.filter((q) => this.many(q) < 3).sort((a, b) => this.many(a) - this.many(b))[0]; if (g) { f.g = g; f.fresh = true; } }
+    for (const f of this.f) f.lead = this.f.find((q) => q.g === f.g);
+  }
+  many(g) { let n = 0; for (const f of this.f) if (f.g === g) n++; return n; }
+  // Puts a fish somewhere in its group's stretch of water.
+  drop(i, f, ctx) {
+    const { g } = f, z = rand(-1.1, 0.3), k = 1 - z / ctx.camZ; let x = g.x, y = g.y;
+    for (let n = 0; n < 12; n++) { const u = g.x + rand(-1, 1) * g.w, v = g.y + rand(-1, 1) * g.h * 0.8; if (this.room(u, v) > 0.12) { x = u; y = v; break; } }
+    this.swim.place(i, x * k, y * k, z, (Math.random() < 0.5 ? 0 : Math.PI) + rand(-0.5, 0.5), 0, f.pace); f.fresh = false; f.to = null;
+  }
+  update(dt, t, ctx, s, shape, word, shoal, from) {
+    const { swim } = this, near = shape && s.keep.length > 0;
+    if (near) {
+      const key = word + shape.size.toFixed(4) + ctx.visW.toFixed(2);
+      if (key !== this.word) { this.word = key; this.survey(shape, s, ctx); this.diver(s, ctx); this.settle(s, ctx); } else this.diver(s, ctx);
+      // Now and then one leaves its group and joins another.
+      if (!ctx.still && (this.next -= dt) < 0) {
+        this.next = rand(9, 16);
+        const out = this.f.filter((f) => f.g.on && f.lead !== f && this.many(f.g) > 1), f = out[(Math.random() * out.length) | 0];
+        const to = f && this.groups.filter((g) => g.on && g !== f.g && this.many(g) < 3); if (to?.length) f.to = to[(Math.random() * to.length) | 0];
+      }
+    }
+    this.f.forEach((f, i) => {
+      let g = f.g; const k = 1 - swim.z[i] / ctx.camZ, x = swim.x[i] / k, y = swim.y[i] / k, room = near ? this.room(x, y) : 1, ox = this.outX, oy = this.outY;
+      let show = near && g.on && room > -0.06 && !f.fresh ? 1 : 0, leave = 0;
+      if (f.to && near) {
+        // Straight over there if the way is clear. If not, off out of the side of the frame, to turn up again beyond the word.
+        if (!f.to.on) f.to = null;
+        else if (this.clear(x, y, f.to.x, f.to.y)) { f.g = g = f.to; f.lead = this.f.find((q) => q.g === g && q !== f) || f; f.to = null; }
+        else { leave = x + s.x < 0 ? -1 : 1; if (Math.abs(x + s.x) > ctx.visW / 2 + 0.3 || room < 0.02) show = 0; if (f.show < 0.01) { f.g = g = f.to; f.lead = this.f.find((q) => q.g === g && q !== f) || f; f.fresh = true; } }
+      }
+      // After a new word its stretch may be somewhere else. It swims there if it can, or slips away and turns up there if not.
+      if (near && g.on && !f.fresh && !leave && Math.hypot(x - g.x, y - g.y) > g.w + 0.4 && !this.clear(x, y, g.x, g.y)) { f.fresh = true; show = 0; }
+      if (near && g.on && (f.show < 0.01 && (f.fresh || !show) || (ctx.still && (room < 0 || Math.abs(x - g.x) > g.w + 0.1 || Math.abs(y - g.y) > g.h + 0.1)))) { this.drop(i, f, ctx); show = 1; }
+      if (!ctx.still) {
+        let vx, vy, vz; const j = this.f.indexOf(f.lead);
+        if (leave) { vx = leave * f.pace * 1.6; vy = 0; vz = 0; } else if (j === i || j < 0) {
+          // A leader follows a loop that never repeats: along its stretch of water, round, and back a little higher or lower.
+          g.q += dt * g.way * (f.pace / Math.max(0.5, g.w)) * (0.9 + 0.35 * Math.sin(t * 0.23 + g.p) + 0.2 * Math.sin(t * 0.61 + g.p * 2));
+          const X = g.x + Math.cos(g.q) * g.w * (0.8 + 0.2 * Math.sin(t * 0.17 + g.p)), Y = g.y + Math.sin(g.q * 0.7 + g.p) * g.h * 0.7, Z = -0.4 + Math.sin(g.q) * 0.55;
+          const dx = X * k - swim.x[i], dy = Y * k - swim.y[i], dz = Z - swim.z[i], d = Math.hypot(dx, dy, dz) || 1, v = f.pace * Math.min(1.5, 0.35 + d * 1.4); vx = (dx / d) * v; vy = (dy / d) * v; vz = (dz / d) * v;
+        } else {
+          // The others keep it company, each a little to one side.
+          const a = f.side + t * 0.17, yaw = swim.yaw[j], v = swim.speed[j], tx = swim.x[j] + Math.cos(a) * 0.3 - Math.cos(yaw) * 0.22, ty = swim.y[j] + Math.sin(a * 1.3) * 0.17, tz = swim.z[j] + Math.sin(a) * 0.35 + Math.sin(yaw) * 0.22;
+          vx = Math.cos(yaw) * v + (tx - swim.x[i]) * 0.9; vy = (ty - swim.y[i]) * 0.7; vz = -Math.sin(yaw) * v + (tz - swim.z[i]) * 0.9;
+          const l = Math.hypot(vx, vy, vz), most = f.pace * 1.9; if (l > most) { vx *= most / l; vy *= most / l; vz *= most / l; }
+        }
+        // Nothing it wants matters more than keeping clear.
+        const push = near ? soft((0.26 - room) / 0.26) : 0; if (push > 0) { const into = Math.min(0, vx * ox + vy * oy); vx += ox * (push * 0.6 - into * push); vy += oy * (push * 0.6 - into * push); }
+        swim.steer(i, vx, vy, vz, dt);
+      }
+      f.show = ctx.still ? show : f.show + Math.max(-dt * 3, Math.min(dt * 1.1, show - f.show));
+      f.beat = (f.beat + dt * f.rate * swim.effort(i, f.pace)) % BEAT;
+      const a = from + i, { pos, rot, info } = shoal;
+      pos[a * 3] = s.x + swim.x[i]; pos[a * 3 + 1] = ctx.camY + s.y + swim.y[i]; pos[a * 3 + 2] = swim.z[i];
+      rot[a * 3] = swim.yaw[i]; rot[a * 3 + 1] = swim.pitch[i]; rot[a * 3 + 2] = swim.bend(i);
+      info[a * 4] = f.show > 0.004 ? f.size : 0; info[a * 4 + 1] = f.beat; info[a * 4 + 2] = f.show; info[a * 4 + 3] = f.tone;
+    });
+  }
+}
+
 export class SpellingSchool {
   constructor(scene, small) {
     const n = (this.n = small ? 1000 : 1300), vary = (this.vary = small ? 0.45 : 1);
     this.mat = spellerMaterial();
-    this.shoal = new Shoal(fishGeometry('menhaden', 0), this.mat, n);
+    this.strays = new Strays(small);
+    this.shoal = new Shoal(fishGeometry('menhaden', 0), this.mat, n + this.strays.n);
     scene.add(this.shoal.mesh);
     this.f = Array.from({ length: n }, () => ({
       x: rand(-7, 7), y: rand(-3, 3), z: rand(-4, 0), vx: 0, vy: 0, vz: 0, s: 0.2, yaw: 0, pitch: 0, p: rand(0, TAU), r: rand(0.55, 1), w: rand(0.8, 1.25), h: rand(-1, 1), slot: -1, side: 1, wait: 0, show: 1,
@@ -225,6 +341,7 @@ export class SpellingSchool {
       rot[i * 3] = f.yaw; rot[i * 3 + 1] = f.pitch;
       info[i * 4] = f.show > 0.004 ? f.s : 0; info[i * 4 + 1] = f.beat; info[i * 4 + 2] = f.show; info[i * 4 + 3] = f.tone + swell * 0.1;
     });
+    this.strays.update(step, t, ctx, s, shape, word, this.shoal, this.n);
     this.shoal.flush();
   }
 }
