@@ -55,7 +55,7 @@ export function loft(stations, seg = 18) {
   return g;
 }
 
-function merge(geos) {
+export function merge(geos) {
   const pos = [], nor = [], uv = [], idx = [];
   for (const g of geos) {
     const o = pos.length / 3;
@@ -82,6 +82,18 @@ function fin(points, z = 0, lie = false) {
   g.setAttribute('uv', new Float32BufferAttribute(uv, 2));
   g.setIndex(idx);
   return g;
+}
+
+// Smooth random ground, from 0 to 1. The same place always gives the same height.
+const speck = (x, y) => { const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return s - Math.floor(s); };
+export function bumps(x, y) {
+  let s = 0, k = 0.5;
+  for (let i = 0; i < 3; i++) {
+    const a = Math.floor(x), b = Math.floor(y), f = x - a, q = y - b, u = f * f * (3 - 2 * f), v = q * q * (3 - 2 * q);
+    const lo = speck(a, b) * (1 - u) + speck(a + 1, b) * u, hi = speck(a, b + 1) * (1 - u) + speck(a + 1, b + 1) * u;
+    s += (lo + (hi - lo) * v) * k; k *= 0.5; x = x * 2.03 + 5.2; y = y * 2.03 + 1.3;
+  }
+  return s / 0.875;
 }
 
 function canvas(w, h, draw) {

@@ -94,6 +94,29 @@ export const seaChunk = /* glsl */ `
   }
 `;
 
+// The evening sky, for the sea and for anything far enough away to fade into it.
+export const skyUniforms = {
+  uSkyLow: { value: new Color('#f3c79c') },
+  uSkyMid: { value: new Color('#c9cfc4') },
+  uSkyTop: { value: new Color('#6f9ba6') },
+  uSun: { value: new Vector3(-0.42, 0.16, -0.89).normalize() },
+};
+export const skyChunk = /* glsl */ `
+  uniform vec3 uSkyLow, uSkyMid, uSkyTop, uSun;
+  vec3 sky(vec3 rd) {
+    float h = max(rd.y, 0.0);
+    vec3 c = mix(uSkyLow, uSkyMid, smoothstep(0.0, 0.16, h));
+    c = mix(c, uSkyTop, smoothstep(0.1, 0.62, h));
+    float s = max(dot(rd, uSun), 0.0);
+    c += vec3(1.0, 0.72, 0.42) * (0.32 * pow(s, 14.0) + 0.7 * pow(s, 420.0));
+    // Long, low cloud bands, thinning towards the top.
+    vec2 q = rd.xz / (h + 0.16);
+    float cl = fbm(vec2(q.x * 0.55 + uTime * 0.006, q.y * 1.7));
+    cl = smoothstep(0.5, 0.82, cl) * smoothstep(0.02, 0.12, h) * (1.0 - smoothstep(0.3, 0.7, h));
+    return mix(c, vec3(1.0, 0.94, 0.86), cl * 0.55);
+  }
+`;
+
 // Makes a built-in material fade into the water. `extra` adds surface detail: GLSL for its colour and
 // roughness, then its normal, with a key of its own so no other material picks up the same shader.
 export function wet(material, density = 0.075, { key = '', uniforms = {}, pars = '', surface = '', normal = '' } = {}) {
@@ -126,10 +149,7 @@ export function makeSea() {
     uInvPV: { value: new Matrix4() },
     uPV: { value: new Matrix4() },
     uFwd: { value: new Vector3(0, 0, -1) },
-    uSkyLow: { value: new Color('#f3c79c') },
-    uSkyMid: { value: new Color('#c9cfc4') },
-    uSkyTop: { value: new Color('#6f9ba6') },
-    uSun: { value: new Vector3(-0.42, 0.16, -0.89).normalize() },
+    ...skyUniforms,
     uBoatX: { value: 2.6 },
     uMirror: { value: null },
     uMirrorOn: { value: 0 },
@@ -143,24 +163,12 @@ export function makeSea() {
     `,
     fragmentShader: /* glsl */ `
       ${seaChunk}
+      ${skyChunk}
       varying vec2 vNdc;
       uniform mat4 uInvPV, uPV;
-      uniform vec3 uFwd, uSkyLow, uSkyMid, uSkyTop, uSun;
+      uniform vec3 uFwd;
       uniform float uBoatX, uMirrorOn;
       uniform sampler2D uMirror;
-
-      vec3 sky(vec3 rd) {
-        float h = max(rd.y, 0.0);
-        vec3 c = mix(uSkyLow, uSkyMid, smoothstep(0.0, 0.16, h));
-        c = mix(c, uSkyTop, smoothstep(0.1, 0.62, h));
-        float s = max(dot(rd, uSun), 0.0);
-        c += vec3(1.0, 0.72, 0.42) * (0.32 * pow(s, 14.0) + 0.7 * pow(s, 420.0));
-        // Long, low cloud bands, thinning towards the top.
-        vec2 q = rd.xz / (h + 0.16);
-        float cl = fbm(vec2(q.x * 0.55 + uTime * 0.006, q.y * 1.7));
-        cl = smoothstep(0.5, 0.82, cl) * smoothstep(0.02, 0.12, h) * (1.0 - smoothstep(0.3, 0.7, h));
-        return mix(c, vec3(1.0, 0.94, 0.86), cl * 0.55);
-      }
 
       float ripples(vec2 p) {
         float t = uTime;
@@ -180,8 +188,8 @@ export function makeSea() {
         vec3 r = reflect(rd, normalize(mix(vec3(0.0, 1.0, 0.0), n, 0.28)));
         // At this low angle a ripple could aim the ray underwater, so it only ever stretches or squeezes.
         r.y = -rd.y * exp(clamp(-r.y / rd.y - 1.0, -1.4, 1.4) * 0.45);
-        // Follow the bent ray to where the boat is, then look that spot up in the mirrored picture.
-        vec3 q = hit + r * max((hit.z - 0.2) / max(-r.z, 0.05), 0.0);
+        // Follow the bent ray to the boat, or to the island from beyond it, then look that spot up in the mirrored picture.
+        vec3 q = hit + r * max((hit.z - (hit.z > 0.2 ? 0.2 : -78.0)) / max(-r.z, 0.05), 0.0);
         vec4 c = uPV * vec4(q.x, -q.y, q.z, 1.0);
         vec2 uv = c.xy / c.w * vec2(0.5, -0.5) + 0.5;
         vec2 edge = smoothstep(0.0, 0.02, uv) * smoothstep(1.0, 0.98, uv);
@@ -204,11 +212,12 @@ export function makeSea() {
 
         if (edge > 0.0) {
           col = sky(rd);
-          if (rd.y < -0.0004) {
+          if (rd.y < -0.00005) {
             float t = -pg.y / rd.y;
             vec3 hit = pg + rd * t;
             float e = 0.09;
-            float amp = 1.0 / (1.0 + t * 0.055);
+            // Waves flatten out with distance, so the horizon is a clean line that doesn't shimmer.
+            float calm = 1.0 - smoothstep(24.0, 150.0, t), amp = calm / (1.0 + t * 0.055);
             float h0 = ripples(hit.xz), hx = ripples(hit.xz + vec2(e, 0)), hz = ripples(hit.xz + vec2(0, e));
             // Rolling waves in the shading only; the surface itself stays where it is.
             vec3 sw = (swell(hit.xz, vec2(0.42, 0.91), 1.15, 0.075) + swell(hit.xz, vec2(-0.26, 0.97), 1.9, 0.06)
@@ -224,8 +233,11 @@ export function makeSea() {
             // Shade under the hull, so the boat sits in the water.
             vec2 b = (hit.xz - vec2(uBoatX, -0.6)) / vec2(3.6, 1.5);
             surf *= 1.0 - 0.5 * exp(-dot(b, b) * 1.4);
-            float haze = 1.0 - exp(-t * 0.012);
-            col = mix(surf, sky(vec3(rd.x, 0.012, rd.z)), haze * 0.86);
+            // A little haze, then a darker, cooler band of open water right under the sky.
+            vec3 low = sky(vec3(rd.x, 0.012, rd.z));
+            surf = mix(surf, low, (1.0 - exp(-t * 0.012)) * 0.42);
+            surf = mix(surf, mix(low * vec3(0.5, 0.66, 0.74), uWater[0], 0.42), smoothstep(22.0, 210.0, t) * 0.94);
+            col = mix(col, surf, smoothstep(0.0, fwidth(rd.y) * 1.3, -rd.y));
             writeDepth(hit);
           }
           // Soften the waterline where the lens crosses the surface.

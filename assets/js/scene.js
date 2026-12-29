@@ -6,6 +6,7 @@ import {
   WebGLRenderTarget, HalfFloatType,
 } from '../vendor/vendor.js';
 import { makeSea, shared, wet } from './sea.js';
+import { makeIsland } from './island.js';
 import { makeDiver, makeBoat, makeSeabed, POSES, applyPose } from './models.js';
 import { Passersby, SpellingSchool, Giants, Bubbles, Splash, Silt, makePlankton } from './life.js';
 
@@ -52,6 +53,7 @@ export function createScene(canvas, { small, still }) {
   const boat = makeBoat(); scene.add(boat.group);
   const diver = makeDiver(); scene.add(diver.group);
   const seabed = makeSeabed(0); scene.add(seabed);
+  const island = makeIsland(small); scene.add(island);
 
   // Above water the light comes from the sun in the sky, lifted so shadows stay short, with a soft fill from the front.
   // Below, the two swap sides so his face stays lit.
@@ -111,7 +113,7 @@ export function createScene(canvas, { small, still }) {
   // The boat, diver and hose are drawn a second time for the water to reflect. They and the lights share a layer of their own.
   const mirror = { target: small ? null : new WebGLRenderTarget(2, 2, { type: HalfFloatType }), cam: new PerspectiveCamera(), layer: 1 };
   mirror.cam.layers.set(mirror.layer);
-  for (const g of [boat.group, diver.group, hose, sun, back, hemi, lampLight]) g.traverse((o) => o.layers.enable(mirror.layer));
+  for (const g of [boat.group, diver.group, hose, island, sun, back, hemi, lampLight]) g.traverse((o) => o.layers.enable(mirror.layer));
   if (mirror.target) sea.material.uniforms.uMirror.value = mirror.target.texture;
   // What to give up on slow machines, in order: 1 the reflection, 2 the shadows.
   let cuts = small ? 1 : 0;
@@ -172,6 +174,8 @@ export function createScene(canvas, { small, still }) {
     shared.uFloorY.value = ctx.floorY;
     seabed.position.y = ctx.floorY;
     seabed.userData.place(L.wide ? 0.3 : -0.5, 0.07, L.wide ? 1.15 : 0.7);
+    // In the gap between the buttons and the diver, or at the left edge on a phone.
+    island.position.set(L.wide ? -7.6 : -10.8, 0, -80);
     const s = L.wide ? 1 : 0.6;
     boat.group.scale.setScalar(s);
     boat.group.position.set(L.wide ? Math.min(2.7, 7.7 * camera.aspect * 0.24) : 0.68, 0, -0.6);
@@ -276,7 +280,7 @@ export function createScene(canvas, { small, still }) {
     // Boat, riding the same waves as the waterline.
     const bob = still ? 0 : 1, bs = boat.group.scale.x;
     boat.group.position.y = Math.sin(time * 0.9) * 0.05 * bob; boat.group.rotation.z = Math.sin(time * 0.72 + 1) * 0.018 * bob; boat.group.rotation.x = 0.05 + Math.sin(time * 0.6) * 0.025 * bob;
-    boat.group.visible = cam.y > -ctx.visH * 1.6;
+    boat.group.visible = cam.y > -ctx.visH * 1.6; island.visible = cam.y > -0.9;
     // From above, the keel would show as a loose red block under the waterline, so it grows in as the camera goes down.
     boat.keel.scale.y = Math.max(0.01, smooth(0.67, 0.84, s)); boat.keel.visible = s > 0.67;
 
