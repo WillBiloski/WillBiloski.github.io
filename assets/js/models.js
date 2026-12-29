@@ -5,7 +5,7 @@ import {
   MeshStandardMaterial, MeshPhysicalMaterial, MeshBasicMaterial, ShaderMaterial, CanvasTexture, SRGBColorSpace,
   AdditiveBlending, DoubleSide, RepeatWrapping,
 } from '../vendor/vendor.js';
-import { makeWreck } from './seafloor.js';
+import { makeWreck, makeBed } from './seafloor.js';
 import { shared, seaChunk, wet } from './sea.js';
 
 const TAU = Math.PI * 2;
@@ -662,13 +662,15 @@ export function makeSeabed(floorY, small) {
   // The same under each boot, fading as it lifts.
   const tread = (i, x, y, z) => spot(3 + i, x, z, 0.21, 0.8 * Math.max(0, 1 - Math.max(0, y - 0.04) / 0.45));
 
-  const wreck = makeWreck(small); g.add(wreck);
+  const wreck = makeWreck(small), bed = makeBed(small, H, rocks); g.add(wreck, bed.group); bed.group.position.y = floorY;
   // Wide screens show the whole wreck. On a phone it moves in and back, so the bow and a mast fit below the text.
+  let was = null;
   const arrange = (wide) => {
+    if (wide === was) return; was = wide;
     const x = wide ? 6 : 2.9, z = wide ? -12.2 : -13.5, size = wide ? 1 : 0.62, c = Math.cos(wreck.rotation.y), s = Math.sin(wreck.rotation.y);
     wreck.position.set(x, floorY + H(x, z), z); wreck.scale.setScalar(size);
-    paint(wreck.userData.foot.map(([a, r]) => [x + a * size * c, z - a * size * s, r * size, 0.72]));
+    paint([...wreck.userData.foot.map(([a, r]) => [x + a * size * c, z - a * size * s, r * size, 0.72]), ...bed.arrange(wide)]);
   };
-  g.userData = { bottle, glass, sand, height: H, place, tread, arrange };
+  g.userData = { bottle, glass, sand, height: H, place, tread, arrange, bed };
   return g;
 }

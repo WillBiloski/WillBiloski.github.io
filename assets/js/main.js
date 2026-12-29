@@ -323,7 +323,7 @@ function frame(now) {
   const out = scene.update(still ? 0 : Math.min(raw / 1000, 0.05), scroll, input);
   chrome(out.top > 0, out.top, out.depth);
   if (!drawn) { drawn = true; loaded(); }
-  // On slower machines, drop the reflection, then the shadows, and only then some sharpness.
+  // On slower machines, drop the reflection, then half the plants and passing fish, then the shadows, and only then some sharpness.
   if (!still && raw < 250) {
     seen++; if (raw > 26) slow++;
     if (seen === 90) { if (slow > 40 && !scene.trim() && quality > 0.55) { quality *= 0.75; measure(); } seen = slow = 0; }

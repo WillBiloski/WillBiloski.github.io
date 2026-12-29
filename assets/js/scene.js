@@ -116,7 +116,7 @@ export function createScene(canvas, { small, still }) {
   for (const g of [boat.group, diver.group, hose, island, sun, back, hemi, lampLight]) g.traverse((o) => o.layers.enable(mirror.layer));
   if (mirror.target) sea.material.uniforms.uMirror.value = mirror.target.texture;
   // What to give up on slow machines, in order: 1 the reflection, 2 the shadows.
-  let cuts = small ? 1 : 0;
+  let cuts = small ? 1 : 0, share = 1;
 
   const passers = new Passersby(scene, small);
   const school = new SpellingSchool(scene, small);
@@ -400,14 +400,17 @@ export function createScene(canvas, { small, still }) {
     passers.light(0.25 + 0.95 * day); giants.light(0.3 + 0.8 * day);
 
     seabed.visible = cam.y - ctx.visH < ctx.floorY + 8;
+    if (seabed.visible) seabed.userData.bed.puff.set(d.x, d.z, silt.q.value);
+    // Slow machines: half the plants and passing fish slip away over a second or so.
+    if (cuts > 1 && share > 0.5) { share = Math.max(0.5, share - dt * 0.4); passers.share = share; seabed.userData.bed.thin(share); }
     if (seabed.visible) [diver.joints.LL, diver.joints.RL].forEach((leg, i) => {
       tmp.set(0, -0.13, 0.07).applyMatrix4(leg.ankle.matrixWorld); seabed.userData.tread(i, tmp.x, tmp.y - ctx.floorY, tmp.z);
     });
     drawHose();
     // Shadows fade out before the boat leaves the frame, then stop updating.
     const boatShade = smooth(-ctx.visH * 0.7, -ctx.visH * 0.2, cam.y), lampShade = seabed.visible ? lamp : 0;
-    sun.shadow.intensity = boatShade; sun.shadow.needsUpdate = boatShade > 0 && cuts < 2;
-    lampLight.shadow.intensity = lampShade; lampLight.shadow.needsUpdate = lampShade > 0 && cuts < 2;
+    sun.shadow.intensity = boatShade; sun.shadow.needsUpdate = boatShade > 0 && cuts < 3;
+    lampLight.shadow.intensity = lampShade; lampLight.shadow.needsUpdate = lampShade > 0 && cuts < 3;
     if (inWater && !still) { diver.joints.head.getWorldPosition(tmp); bubbles.breathe(dt, tmp.x - 0.15, tmp.y + 0.15, tmp.z + 0.12, Math.max(0, d.vy)); }
     Object.assign(ctx.school, input.school);
     // Water around a word is kept clear, and dimmed a little.
@@ -433,8 +436,8 @@ export function createScene(canvas, { small, still }) {
 
   // Gives up the next extra on a slow machine. Returns false when there is nothing left to drop.
   function trim() {
-    if (cuts === 2) return false;
-    if (++cuts === 2) scene.traverse((o) => { if (o.isMesh) o.receiveShadow = false; });
+    if (cuts === 3) return false;
+    if (++cuts === 3) scene.traverse((o) => { if (o.isMesh) o.receiveShadow = false; });
     return true;
   }
 

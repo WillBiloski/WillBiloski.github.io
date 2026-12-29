@@ -80,8 +80,9 @@ export class Passersby {
       if (Math.abs(y - ctx.camY) > ctx.visH * 0.5 * (1 - g.z / ctx.camZ) + g.spread + 1) continue;
       const { pos, rot, info } = g.shoal, q = g.phase, tight = 0.86 + 0.24 * Math.sin(t * 0.21 + q * 2) + 0.08 * Math.sin(t * 0.53 + q);
       const count = Math.max(1, Math.round(g.n * this.share));
-      for (let i = 0; i < count; i++) {
-        const f = g.fish[i], a = g.shoal.used++;
+      for (let i = 0; i < g.n; i++) {
+        const f = g.fish[i], extra = i >= count; if (extra && (f.show ?? 0) < 0.004) continue;
+        const a = g.shoal.used++;
         // Each fish follows the leader's track, as far behind in time as it is in space.
         const late = t + (f.x * g.dir) / g.v * 0.55 + 0.25 * Math.sin(f.p * 3), wy = 0.31, wz = 0.24;
         const own = t * (0.5 + 0.25 * f.w) + f.p;
@@ -97,7 +98,7 @@ export class Passersby {
         pos[a * 3] = x; pos[a * 3 + 1] = yy; pos[a * 3 + 2] = z;
         // Heading, nose up or down, and the curve of the body through the turn.
         rot[a * 3] = g.dir > 0 ? turn : Math.PI - turn; rot[a * 3 + 1] = Math.max(-0.3, Math.min(0.3, pitch)); rot[a * 3 + 2] = Math.sin(late * wz + q * 1.7) * 0.3 * g.dir;
-        f.show = ease(f.show, open(ctx, x, yy, z, f.s * 0.5, f.s * 0.2), dt, ctx);
+        f.show = ease(f.show, extra ? 0 : open(ctx, x, yy, z, f.s * 0.5, f.s * 0.2), dt, ctx);
         info[a * 3] = f.show > 0.004 ? f.s : 0; info[a * 3 + 1] = f.p; info[a * 3 + 2] = f.show;
       }
     }
