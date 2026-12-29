@@ -318,9 +318,9 @@ function mesh(attributes, idx, material, depth) {
 /* ---------- the suit ---------- */
 
 function makeCloth(uniforms, small, depth) {
-  const h = small ? 0.022 : 0.0148, one = grow(suit, [0, -0.93, -0.3], [0.72, 0.57, 0.28], h, true), half = one.pos.length / 3, { pos, nor, idx, twin } = mirrored(one), n = pos.length / 3;
+  const h = small ? 0.022 : 0.0168, one = grow(suit, [0, -0.93, -0.3], [0.72, 0.57, 0.28], h, true), half = one.pos.length / 3, { pos, nor, idx, twin } = mirrored(one), n = pos.length / 3;
   const P = new Float32Array(n * 3), N = new Float32Array(n * 3), bone = new Float32Array(n * 4), w = new Float32Array(n * 4), fold = new Float32Array(n * 4), cloth = new Float32Array(n * 4), mark = new Float32Array(n * 3), sleeve = new Float32Array(n), rise = new Float32Array(n), e = h * 0.45, W = new Float32Array(half * BONES);
-  for (let i = 0; i < half; i++) { bones(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]); W.set(pull, i * BONES); } spread(W, one.pos, one.idx, small ? 7 : 14);
+  for (let i = 0; i < half; i++) { bones(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]); W.set(pull, i * BONES); } spread(W, one.pos, one.idx, small ? 7 : 11);
   for (let i = 0; i < half; i++) {
     const a = i * 3, b = i * 4, x = pos[a], y = pos[a + 1], z = pos[a + 2], nx = nor[a], ny = nor[a + 1], nz = nor[a + 2];
     pull.set(W.subarray(i * BONES, (i + 1) * BONES)); const lifted = pull[arm(1, 0)] / 3 + (pull[arm(1, 1)] * 2) / 3 + pull[arm(1, 2)] + pull[arm(1, 3)] + pull[arm(1, 4)]; strongest(bone, b, w, b); suit(x, y, z);
@@ -350,7 +350,7 @@ function makeCloth(uniforms, small, depth) {
   }
   // Above its neighbours is a ridge, below them a crease.
   const sum = new Float32Array(n), num = new Uint8Array(n); for (let i = 0; i < idx.length; i += 3) for (let k = 0; k < 3; k++) { const p = idx[i + k], q = idx[i + ((k + 1) % 3)]; sum[p] += rise[q]; num[p]++; }
-  for (let i = 0; i < n; i++) cloth[i * 4 + 3] = clamp(0.5 + (rise[i] - sum[i] / Math.max(1, num[i])) * (small ? 180 : 330));
+  for (let i = 0; i < n; i++) cloth[i * 4 + 3] = clamp(0.5 + (rise[i] - sum[i] / Math.max(1, num[i])) * (small ? 180 : 270));
   return mesh({ position: [P, 3], normal: [N, 3], aBone: [bone, 4], aPull: [w, 4], aFold: [fold, 4], aCloth: [cloth, 4], aMark: [mark, 3], aSleeve: [sleeve, 1] }, idx, canvas(uniforms, small), depth);
 }
 
@@ -428,11 +428,11 @@ const put = (x, y, z, rx = 0, ry = 0, rz = 0, s = 1) => { const g = new Group();
 const block = (w, h, t, seg = 16) => { const g = loft([{ x: -h, h: w * 0.8, w: t * 0.6, n: 5 }, { x: -h * 0.86, h: w, w: t, n: 6 }, { x: h * 0.86, h: w, w: t, n: 6 }, { x: h, h: w * 0.8, w: t * 0.6, n: 5 }], seg); g.rotateZ(Math.PI / 2); return g; };
 
 function makeKit(uniforms, small, depth) {
-  const kit = new Kit(), fine = small ? 0.0125 : 0.0078, seg = small ? 24 : 44;
+  const kit = new Kit(), fine = small ? 0.0125 : 0.0092, seg = small ? 24 : 36;
   // Limb ends in the pose the suit is made in.
   const G = new Group(), H = new Group(), end = (at, splay, bend, s) => { G.position.set(at[0] * s, at[1], at[2]); G.rotation.set(0, 0, splay * s); H.rotation.set(bend, 0, 0); H.position.set(0, 0, 0); G.updateMatrix(); H.updateMatrix(); return new Matrix4().multiplyMatrices(G.matrix, H.matrix); };
   const hand = grow((x, y, z) => glove(x - 0.1, y, z), [0.02, -0.21, -0.07], [0.165, 0.035, 0.11], fine); for (let i = 0; i < hand.pos.length; i += 3) hand.pos[i] -= 0.1;
-  const upper = grow(boot, [0, -0.125, -0.155], [0.12, 0.08, 0.27], small ? 0.02 : 0.0135, true), toe = grow(cap, [0, -0.125, 0.1], [0.12, 0.02, 0.29], small ? 0.017 : 0.0115, true), shoe = mirrored(upper), tip = mirrored(toe);
+  const upper = grow(boot, [0, -0.125, -0.155], [0.12, 0.08, 0.27], small ? 0.02 : 0.0155, true), toe = grow(cap, [0, -0.125, 0.1], [0.12, 0.02, 0.29], small ? 0.017 : 0.0135, true), shoe = mirrored(upper), tip = mirrored(toe);
   // Outline of a sole, heel to toe, cast with a worn edge.
   const N = small ? 22 : 40, sole = { pos: [], nor: [], idx: [] }, rings = [[-0.156, 0.006], [-0.15, 0], [-0.111, 0], [-0.104, 0.007]];
   rings.forEach(([y, inset], r) => { for (let i = 0; i < N; i++) { const a = (i / N) * TAU, c = Math.cos(a), s = Math.sin(a), w = 0.083 + 0.014 * smooth(-0.3, 0.7, c) - 0.006 * bell(c + 0.1, 0.25), k = 1 / (Math.abs(c) ** 2.7 + Math.abs(s) ** 2.7) ** (1 / 2.7); sole.pos.push(s * k * (w - inset), y, 0.066 + c * k * (0.194 - inset)); const up = [-0.75, -0.2, 0.2, 0.75][r], m = Math.sqrt(1 - up * up); sole.nor.push(s * m, up, c * m); } });
@@ -482,12 +482,12 @@ function makeKit(uniforms, small, depth) {
     const slab = mirrored(grow((x, y, q) => {
       const v = y - 0.225, w = 0.088 + 0.012 * smooth(-0.1, 0.02, v) - 0.03 * smooth(-0.06, -0.1, v), ax = Math.max(x - w + 0.03, 0), ay = Math.max(Math.abs(v) - 0.064, 0), side = Math.hypot(ax, ay) - 0.03, deep = Math.abs(q - curve(x) - 0.019) - 0.013 - 0.0055 * smooth(-0.017, -0.011, side) - 0.005 * smooth(0.037, 0.022, Math.hypot(x, v));
       const a = Math.max(side + 0.007, 0), b = Math.max(deep + 0.007, 0); return Math.hypot(a, b) - 0.007 + Math.min(Math.max(side, deep) + 0.007, 0);
-    }, [0, 0.12, 0.1], [0.115, 0.33, 0.32], small ? 0.0145 : 0.0088, true)); if (z < 0) { for (let i = 2; i < slab.pos.length; i += 3) { slab.pos[i] *= -1; slab.nor[i] *= -1; } for (let i = 0; i < slab.idx.length; i += 3) { const q = slab.idx[i]; slab.idx[i] = slab.idx[i + 1]; slab.idx[i + 1] = q; } }
+    }, [0, 0.12, 0.1], [0.115, 0.33, 0.32], small ? 0.0145 : 0.0095, true)); if (z < 0) { for (let i = 2; i < slab.pos.length; i += 3) { slab.pos[i] *= -1; slab.nor[i] *= -1; } for (let i = 0; i < slab.idx.length; i += 3) { const q = slab.idx[i]; slab.idx[i] = slab.idx[i + 1]; slab.idx[i + 1] = q; } }
     kit.add(slab, 'lead', BONE.chest);
     for (const s of [1, -1]) {
       // Each rope goes over the rim and round one of the bolts.
       const lug = z * (on(0.058, 0.305) + 0.018); kit.add(new TorusGeometry(0.0125, 0.0045, 7, 14), 'brass', BONE.chest, put(s * 0.058, 0.318, lug, 0, 0.5 * s, 0));
-      const hang = cord([[s * 0.058, 0.316, lug + z * 0.006], [s * 0.066, 0.345, lug + z * 0.016], [s * 0.077, 0.395, z * 0.262], [s * 0.086, 0.436, z * 0.268], [s * 0.096, 0.464, z * 0.262], [s * 0.101, 0.479, z * 0.238], [s * 0.092, 0.488, z * 0.217], [s * 0.073, 0.49, z * 0.213], [s * 0.056, 0.481, z * 0.231], [s * 0.062, 0.471, z * 0.257], [s * 0.084, 0.459, z * 0.268]], 0.0072, small ? 0.012 : 0.006, small ? 6 : 9);
+      const hang = cord([[s * 0.058, 0.316, lug + z * 0.006], [s * 0.066, 0.345, lug + z * 0.016], [s * 0.077, 0.395, z * 0.262], [s * 0.086, 0.436, z * 0.268], [s * 0.096, 0.464, z * 0.262], [s * 0.101, 0.479, z * 0.238], [s * 0.092, 0.488, z * 0.217], [s * 0.073, 0.49, z * 0.213], [s * 0.056, 0.481, z * 0.231], [s * 0.062, 0.471, z * 0.257], [s * 0.084, 0.459, z * 0.268]], 0.0072, small ? 0.012 : 0.0085, small ? 6 : 8);
       kit.add(hang, 'rope', BONE.chest, null, { shade: strands(hang), loose: (x, y) => bell(y - 0.37, 0.035) * 0.8 });
       const knot = cord(Array.from({ length: 7 }, (_, i) => { const a = (i / 6) * TAU * 1.1; return [s * 0.058 + Math.cos(a) * 0.012, 0.33 + i * 0.0022, lug + z * 0.012 + Math.sin(a) * 0.011]; }), 0.006, small ? 0.012 : 0.006, 6); kit.add(knot, 'rope', BONE.chest, null, { shade: strands(knot) });
     }
@@ -495,7 +495,7 @@ function makeKit(uniforms, small, depth) {
   // The lashing that keeps both weights from swinging: from the front one, round his ribs, to the back one.
   for (const s of [1, -1]) {
     const pts = []; for (let i = 0; i <= 14; i++) { const u = i / 14, a = 0.36 + u * (Math.PI - 0.72), y = 0.168 + 0.018 * Math.sin(u * Math.PI) + (s > 0 ? 0.004 : -0.004) * Math.sin(u * 9), q = rim(a * s, y, 0.0135); pts.push([q.x, y, q.z]); }
-    const lash = cord(pts, 0.0062, small ? 0.014 : 0.0075, small ? 6 : 8); kit.add(lash, 'rope', BONE.chest, null, { shade: strands(lash) });
+    const lash = cord(pts, 0.0062, small ? 0.016 : 0.011, 6); kit.add(lash, 'rope', BONE.chest, null, { shade: strands(lash) });
   }
   const { a } = kit; return mesh({ position: [a.position, 3], normal: [a.normal, 3], aBone: [a.aBone, 4], aPull: [a.aPull, 4], aTint: [a.aTint, 3], aShine: [a.aShine, 3], aFold: [a.aFold, 4], aCloth: [a.aCloth, 4], aSleeve: [a.aSleeve, 1] }, kit.idx, kitMaterial(uniforms), depth);
 }
