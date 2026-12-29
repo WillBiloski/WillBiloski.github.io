@@ -20,6 +20,8 @@ export const shared = {
   uWater: { value: WATER.map(([, c]) => new Color(c)) },
   uLamp: { value: 0 },
   uLampPos: { value: new Vector3() },
+  uSunDir: { value: new Vector3(0, 1, 0) },
+  uGlow: { value: 0 },
 };
 
 export const seaChunk = /* glsl */ `
@@ -167,6 +169,12 @@ export function makeSea() {
              + vnoise(p * 7.0 + vec2(-t * 0.9, t * 0.6)) * 0.12;
       }
 
+      // One long wave in the Gerstner style: its slope, and in y how sharply the crest pinches.
+      vec3 swell(vec2 p, vec2 dir, float k, float steep) {
+        float w = k * dot(dir, p) - sqrt(9.8 * k) * uTime * 0.55;
+        return steep * vec3(dir.x * cos(w), sin(w) * 0.8, dir.y * cos(w));
+      }
+
       // The boat's reflection at a point on the surface, bent by the ripples. Alpha says how much of it is there.
       vec4 mirrored(vec3 hit, vec3 rd, vec3 n) {
         vec3 r = reflect(rd, normalize(mix(vec3(0.0, 1.0, 0.0), n, 0.28)));
@@ -202,7 +210,10 @@ export function makeSea() {
             float e = 0.09;
             float amp = 1.0 / (1.0 + t * 0.055);
             float h0 = ripples(hit.xz), hx = ripples(hit.xz + vec2(e, 0)), hz = ripples(hit.xz + vec2(0, e));
-            vec3 n = normalize(vec3((h0 - hx) / e * 0.34 * amp, 1.0, (h0 - hz) / e * 0.34 * amp));
+            // Rolling waves in the shading only; the surface itself stays where it is.
+            vec3 sw = (swell(hit.xz, vec2(0.42, 0.91), 1.15, 0.075) + swell(hit.xz, vec2(-0.26, 0.97), 1.9, 0.06)
+              + swell(hit.xz, vec2(0.77, 0.64), 3.1, 0.045) + swell(hit.xz, vec2(-0.6, 0.8), 4.7, 0.03)) * amp;
+            vec3 n = normalize(vec3((h0 - hx) / e * 0.34 * amp - sw.x, 1.0 - sw.y, (h0 - hz) / e * 0.34 * amp - sw.z));
             vec3 r = reflect(rd, n); r.y = abs(r.y);
             float fres = 0.04 + 0.96 * pow(1.0 - max(dot(-rd, n), 0.0), 5.0);
             vec3 body = mix(uWater[1] * 0.62, uWater[0] * 0.9, h0);

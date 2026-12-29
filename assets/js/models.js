@@ -409,7 +409,11 @@ export function makeBoat() {
     geo.setAttribute('position', new Float32BufferAttribute(p, 3));
     geo.setAttribute('uv', new Float32BufferAttribute(u, 2));
     geo.setIndex(ii); geo.computeVertexNormals();
-    const m = std({ map: texture(1024, 1024, draw), roughness: 0.85, side: DoubleSide, emissive: new Color('#fff1dc'), emissiveIntensity: 0.16 });
+    const m = std({ map: texture(1024, 1024, draw), roughness: 0.85, side: DoubleSide, emissive: new Color('#fff1dc'), emissiveIntensity: 0.06 }, {
+      // Sunlight coming through the cloth from behind.
+      key: 'sail', pars: 'uniform vec3 uSunDir; uniform float uGlow;',
+      normal: 'totalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.8, 0.54) * uGlow * max(-dot(normal, (viewMatrix * vec4(uSunDir, 0.0)).xyz), 0.0);',
+    });
     g.add(new Mesh(geo, m));
   };
   const cloth = (c, w, h) => {

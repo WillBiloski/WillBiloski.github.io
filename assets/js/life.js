@@ -352,6 +352,44 @@ export class Splash {
   update(dt) { if (this.points.visible) { this.q.value += dt; if (this.q.value > 1.4) this.points.visible = false; } }
 }
 
+// The puff of silt his boots kick up on landing: quick at first, then it hangs, spreads and fades.
+export class Silt {
+  constructor(scene, uPx, n = 80) {
+    const v = [], s = [], o = [];
+    for (let i = 0; i < n; i++) {
+      const a = rand(0, TAU), out = rand(0.2, 1) * (0.4 + Math.random() * 0.6);
+      v.push(Math.cos(a) * out, rand(0.03, 0.42) * (1.2 - out), Math.sin(a) * out * 0.7); s.push(rand(0.16, 0.42)); o.push(Math.cos(a) * 0.16, 0.05, Math.sin(a) * 0.14);
+    }
+    const g = new BufferGeometry();
+    g.setAttribute('position', new Float32BufferAttribute(o, 3)); g.setAttribute('aV', new Float32BufferAttribute(v, 3)); g.setAttribute('aSize', new Float32BufferAttribute(s, 1));
+    this.q = { value: 9 };
+    this.points = new Points(g, new ShaderMaterial({
+      transparent: true, depthWrite: false, uniforms: { ...shared, uQ: this.q, uPx },
+      vertexShader: /* glsl */ `
+        attribute vec3 aV; attribute float aSize; uniform float uQ, uPx, uLamp; uniform vec3 uLampPos; varying float vA, vL;
+        void main() {
+          float k = 1.0 - exp(-uQ * 1.9);
+          vec4 w = modelMatrix * vec4(position + aV * k, 1.0), mv = viewMatrix * w;
+          vA = smoothstep(0.0, 0.15, uQ) * smoothstep(3.4, 0.5, uQ);
+          vL = 0.3 + uLamp * 0.9 * exp(-length(w.xyz - uLampPos - vec3(0.0, -1.6, 0.4)) * 0.8);
+          gl_Position = projectionMatrix * mv; gl_PointSize = aSize * (0.5 + 1.1 * k) * uPx / -mv.z;
+          // Sorted a little nearer than it is, so the sand never slices a puff in half.
+          vec4 near = projectionMatrix * (mv + vec4(0.0, 0.0, 0.35, 0.0)); gl_Position.z = near.z / near.w * gl_Position.w;
+        }`,
+      fragmentShader: /* glsl */ `
+        varying float vA, vL;
+        void main() {
+          float r = length(gl_PointCoord * 2.0 - 1.0); if (r > 1.0) discard;
+          gl_FragColor = vec4(vec3(0.5, 0.46, 0.24) * vL, vA * 0.2 * (1.0 - r * r) * (1.0 - r * r));
+          #include <colorspace_fragment>
+        }`,
+    }));
+    this.points.frustumCulled = false; this.points.visible = false; scene.add(this.points);
+  }
+  fire(x, y, z) { this.points.position.set(x, y, z); this.q.value = 0; this.points.visible = true; }
+  update(dt) { if (this.points.visible) { this.q.value += dt; if (this.q.value > 3.4) this.points.visible = false; } }
+}
+
 export function makePlankton(uPx, n) {
   const r = [], s = [];
   for (let i = 0; i < n; i++) { r.push(Math.random(), Math.random(), Math.random()); s.push(rand(0.012, 0.042)); }

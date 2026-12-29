@@ -7,7 +7,7 @@ import {
 } from '../vendor/vendor.js';
 import { makeSea, shared, wet } from './sea.js';
 import { makeDiver, makeBoat, makeSeabed, POSES, applyPose } from './models.js';
-import { Passersby, SpellingSchool, Giants, Bubbles, Splash, makePlankton } from './life.js';
+import { Passersby, SpellingSchool, Giants, Bubbles, Splash, Silt, makePlankton } from './life.js';
 
 const FOV = 32;
 const TAN = Math.tan((FOV * Math.PI) / 360);
@@ -120,7 +120,7 @@ export function createScene(canvas, { small, still }) {
   const school = new SpellingSchool(scene, small);
   const giants = new Giants(scene);
   const bubbles = new Bubbles(scene);
-  const splash = new Splash(scene, bubbles.uPx);
+  const splash = new Splash(scene, bubbles.uPx), silt = new Silt(scene, bubbles.uPx);
   scene.add(makePlankton(bubbles.uPx, small ? 260 : 520));
 
   const ctx = { visW: 1, visH: 1, camZ: 11, camY: 0, floorY: -90, px: 999, py: 999, school: { near: false, active: false, x: 0, y: 0, w: 5, h: 1.5, free: 0 } };
@@ -372,12 +372,15 @@ export function createScene(canvas, { small, still }) {
     // A last burst of air as he comes upright.
     const upright = s > 1.1;
     if (upright !== d.upright) { if (d.ready && upright && !still && s < 1.6) bubbles.emit(d.x, d.y + 0.5, d.z, 34, 0.38, 1.1); d.upright = upright; }
+    // Boots on the sand. He has to lift well clear before it can happen again.
+    if (land > 0.98 && !d.down) { if (d.ready && !still) silt.fire(d.x, ctx.floorY, d.z); d.down = true; } else if (land < 0.6) d.down = false;
     d.ready = true;
 
     /* light */
     const depth = clamp(d.y / ctx.floorY), under = smooth(0.3, -2.5, cam.y);
     const day = mix(1, 0.92 * Math.exp(-depth * 2.6) + 0.1, under), lamp = smooth(0.3, 0.55, depth);
     aimSun(S.lerpVectors(SUN[0], SUN[1], under).normalize());
+    shared.uSunDir.value.copy(S); shared.uGlow.value = 0.42 * (1 - under);
     sun.intensity = mix(5.2, 3.1 * day, under); sun.color.setRGB(1, mix(0.84, 1, under), mix(0.62, 0.86, under));
     back.position.lerpVectors(FILL[0], FILL[1], under); back.color.lerpColors(FILL_C[0], FILL_C[1], under);
     back.intensity = mix(1.35, 1.7 * (0.35 + 0.65 * day), under);
@@ -402,7 +405,7 @@ export function createScene(canvas, { small, still }) {
     lampLight.shadow.intensity = lampShade; lampLight.shadow.needsUpdate = lampShade > 0 && cuts < 2;
     if (inWater && !still) { diver.joints.head.getWorldPosition(tmp); bubbles.breathe(dt, tmp.x - 0.15, tmp.y + 0.15, tmp.z + 0.12, Math.max(0, d.vy)); }
     Object.assign(ctx.school, input.school);
-    passers.update(dt, time, ctx); school.spell(input.word); school.update(dt, time, ctx); giants.update(dt, time, ctx); bubbles.update(dt, time, ctx); splash.update(dt);
+    passers.update(dt, time, ctx); school.spell(input.word); school.update(dt, time, ctx); giants.update(dt, time, ctx); bubbles.update(dt, time, ctx); splash.update(dt); silt.update(dt);
     // The top of the surface is out of sight once the camera goes under.
     const shine = cuts < 1 && boat.group.visible ? smooth(0.04, 0.3, cam.y) : 0;
     sea.material.uniforms.uMirrorOn.value = shine;
@@ -414,7 +417,7 @@ export function createScene(canvas, { small, still }) {
   // Still mode: nothing moves on its own, only with the scroll.
   function setStill(v) {
     still = ctx.still = v;
-    if (v) { splash.points.visible = false; bubbles.clear(); }
+    if (v) { splash.points.visible = silt.points.visible = false; bubbles.clear(); }
   }
 
   // Gives up the next extra on a slow machine. Returns false when there is nothing left to drop.
