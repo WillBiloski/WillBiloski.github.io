@@ -52,7 +52,7 @@ export function createScene(canvas, { small, still }) {
   const sea = makeSea(); scene.add(sea);
   const boat = makeBoat(); scene.add(boat.group);
   const diver = makeDiver(); scene.add(diver.group);
-  const seabed = makeSeabed(0); scene.add(seabed);
+  const seabed = makeSeabed(0, small); scene.add(seabed);
   const island = makeIsland(small); scene.add(island);
 
   // Above water the light comes from the sun in the sky, lifted so shadows stay short, with a soft fill from the front.
@@ -173,6 +173,7 @@ export function createScene(canvas, { small, still }) {
     ctx.floorY = end.y - v * (L.wide ? 0.33 : 0.37);
     shared.uFloorY.value = ctx.floorY;
     seabed.position.y = ctx.floorY;
+    seabed.userData.arrange(L.wide);
     seabed.userData.place(L.wide ? 0.3 : -0.5, 0.07, L.wide ? 1.15 : 0.7);
     // In the gap between the buttons and the diver, or at the left edge on a phone.
     island.position.set(L.wide ? -7.6 : -10.8, 0, -80);
@@ -398,7 +399,7 @@ export function createScene(canvas, { small, still }) {
     tmp.set(0, -0.15, 5).applyMatrix4(diver.lamp.matrixWorld); lampLight.target.position.copy(tmp); lampLight.target.updateMatrixWorld();
     passers.light(0.25 + 0.95 * day); giants.light(0.3 + 0.8 * day);
 
-    seabed.visible = cam.y - ctx.visH < ctx.floorY + 6;
+    seabed.visible = cam.y - ctx.visH < ctx.floorY + 8;
     if (seabed.visible) [diver.joints.LL, diver.joints.RL].forEach((leg, i) => {
       tmp.set(0, -0.13, 0.07).applyMatrix4(leg.ankle.matrixWorld); seabed.userData.tread(i, tmp.x, tmp.y - ctx.floorY, tmp.z);
     });

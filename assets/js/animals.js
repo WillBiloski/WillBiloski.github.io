@@ -10,7 +10,7 @@ const step = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))
 /* ---------- building blocks ---------- */
 
 // A smooth curve through a list of keys. Each key is [position, value, value...].
-function curve(keys) {
+export function curve(keys) {
   const slope = (i, k) => {
     if (i === 0 || i === keys.length - 1) return 0;
     const a = keys[i - 1], b = keys[i], c = keys[i + 1], l = (b[k] - a[k]) / (b[0] - a[0]), r = (c[k] - b[k]) / (c[0] - b[0]);
@@ -26,7 +26,7 @@ function curve(keys) {
 
 // Skins a closed tube through rows of points, with both ends capped and every face pointing out.
 // uv.x says what a part is: 0 to 1 body, 2 to 3 fin from root to tip, 4 eye, 5 anything else.
-function tube(rows, uv = (t) => [t, 0]) {
+export function tube(rows, uv = (t) => [t, 0]) {
   const seg = rows[0].length, pos = [], tex = [], idx = [];
   rows.forEach((r, i) => r.forEach((p, j) => { pos.push(...p); tex.push(...uv(i / (rows.length - 1), j / seg)); }));
   for (let i = 0; i < rows.length - 1; i++) for (let j = 0; j < seg; j++) {

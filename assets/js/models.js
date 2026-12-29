@@ -5,6 +5,7 @@ import {
   MeshStandardMaterial, MeshPhysicalMaterial, MeshBasicMaterial, ShaderMaterial, CanvasTexture, SRGBColorSpace,
   AdditiveBlending, DoubleSide, RepeatWrapping,
 } from '../vendor/vendor.js';
+import { makeWreck } from './seafloor.js';
 import { shared, seaChunk, wet } from './sea.js';
 
 const TAU = Math.PI * 2;
@@ -85,7 +86,7 @@ function fin(points, z = 0, lie = false) {
 }
 
 // Smooth random ground, from 0 to 1. The same place always gives the same height.
-const speck = (x, y) => { const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return s - Math.floor(s); };
+export const speck = (x, y) => { const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return s - Math.floor(s); };
 export function bumps(x, y) {
   let s = 0, k = 0.5;
   for (let i = 0; i < 3; i++) {
@@ -544,7 +545,7 @@ export function makeJelly(hue) {
 
 /* ---------- the seabed ---------- */
 
-export function makeSeabed(floorY) {
+export function makeSeabed(floorY, small) {
   const g = new Group();
   const geo = new PlaneGeometry(70, 34, 220, 110); geo.rotateX(-Math.PI / 2);
   const p = geo.attributes.position;
@@ -554,11 +555,25 @@ export function makeSeabed(floorY) {
   const H = (x, z) => bump(x, z) * Math.min(1, Math.max(0, (Math.hypot(x * 0.6, z) - 2.4) / 6)) * Math.min(1, Math.max(0, (1.5 - z) / 5)) + ripple(x, z) + Math.max(0, -z - 5) * 0.05;
   for (let i = 0; i < p.count; i++) p.setY(i, H(p.getX(i), p.getZ(i) - 11));
   geo.computeVertexNormals();
-  // Soft dark spots where things meet the sand: x, z, radius and strength for each.
-  const spots = new Float32Array(18 * 4).fill(1e-3), spot = (i, x, z, r, k) => spots.set([x, z, r, k], i * 4);
+  // Soft dark spots where things meet the sand. Whatever stays put is painted into one map of the seabed; the bottle
+  // and the boots move, so they are worked out as they go: x, z, radius and strength for each.
+  const area = [-14, -18, 28, 21], px = small ? 24 : 40, fixed = [];
+  const shade = texture(area[2] * px, area[3] * px, () => {}, false); shade.flipY = false;
+  const dab = (x, z, r, k) => fixed.push([x, z, r, k]);
+  const paint = (extra = []) => {
+    const c = shade.image.getContext('2d'), w = area[2] * px, h = area[3] * px;
+    c.globalCompositeOperation = 'source-over'; c.fillStyle = '#fff'; c.fillRect(0, 0, w, h); c.globalCompositeOperation = 'multiply';
+    for (const [x, z, r, k] of [...fixed, ...extra]) {
+      const X = (x - area[0]) * px, Y = (z - area[1]) * px, R = r * 1.9 * px, f = c.createRadialGradient(X, Y, 0, X, Y, R);
+      for (let i = 0; i <= 8; i++) { const t = Math.max(0, ((i / 8) * 1.9 - 0.4) / 1.5), v = Math.round(255 * (1 - k * (1 - t * t * (3 - 2 * t)))); f.addColorStop(i / 8, `rgb(${v},${v},${v})`); }
+      c.fillStyle = f; c.fillRect(X - R, Y - R, R * 2, R * 2);
+    }
+    shade.needsUpdate = true;
+  };
+  const spots = new Float32Array(5 * 4).fill(1e-3), spot = (i, x, z, r, k) => spots.set([x, z, r, k], i * 4);
   const sand = mesh(geo, std({ color: '#d9c3a0', roughness: 1 }, {
-    key: 'sand', uniforms: { uSpots: { value: spots } },
-    pars: 'uniform vec4 uSpots[18];',
+    key: 'sand', uniforms: { uSpots: { value: spots }, uShade: { value: shade }, uArea: { value: new Float32Array(area) } },
+    pars: 'uniform vec4 uSpots[5], uArea; uniform sampler2D uShade;',
     surface: /* glsl */ `
       vec2 sp = vWorldP.xz;
       float px = max(length(dFdx(sp)), length(dFdy(sp)));
@@ -572,8 +587,8 @@ export function makeSeabed(floorY) {
         + (fine.xy * 0.1 + speck.xy * 0.12) * near;
       diffuseColor.rgb *= 0.9 + 0.2 * drift.w + (crest - 0.45) * 0.3 * calm + ((speck.w - 0.5) * 0.24 + (fine.w - 0.5) * 0.05) * near;
       roughnessFactor *= 0.82 + 0.18 * fine.w;
-      float press = 1.0;
-      for (int i = 0; i < 18; i++) press *= 1.0 - uSpots[i].w * (1.0 - smoothstep(0.4, 1.9, length(sp - uSpots[i].xy) / uSpots[i].z));
+      float press = texture2D(uShade, (sp - uArea.xy) / uArea.zw).r;
+      for (int i = 0; i < 5; i++) press *= 1.0 - uSpots[i].w * (1.0 - smoothstep(0.4, 1.9, length(sp - uSpots[i].xy) / uSpots[i].z));
       diffuseColor.rgb *= press;`,
     normal: 'normal = normalize(normal - (viewMatrix * vec4(slope.x, 0.0, slope.y, 0.0)).xyz);',
   }), [0, floorY, -11]);
@@ -615,8 +630,8 @@ export function makeSeabed(floorY) {
       normal = normalize(normal - dent + normal * dot(normal, dent));`,
   });
   const rocks = [[-6.6, -4.5, 1.7, 1], [-5.0, -3.4, 0.8, 2], [6.8, -5.5, 2.3, 3], [5.0, -3.8, 0.9, 4], [8.6, -3, 1.2, 5], [-9.5, -7, 2.8, 6], [2.6, -9, 1.6, 7], [-2.4, -8, 0.9, 8], [3.9, -2.6, 0.34, 9], [-3.7, -2.2, 0.28, 10]];
-  rocks.forEach(([x, z, s, sd], i) => {
-    g.add(mesh(rockGeo(sd), rock, [x, floorY + H(x, z) + s * 0.24, z], [0, sd, 0], s)); spot(i, x, z, s * 0.94, 0.8);
+  rocks.forEach(([x, z, s, sd]) => {
+    g.add(mesh(rockGeo(sd), rock, [x, floorY + H(x, z) + s * 0.24, z], [0, sd, 0], s)); dab(x, z, s * 0.94, 0.8);
   });
 
   // Starfish and a few anemone stalks.
@@ -626,7 +641,7 @@ export function makeSeabed(floorY) {
     for (let i = 0; i < 5; i++) { const a = new Group(); a.rotation.y = (i / 5) * TAU; a.add(mesh(loft([{ x: 0, h: 0.07, w: 0.09 }, { x: 0.2, h: 0.045, w: 0.055 }, { x: 0.36, h: 0.012, w: 0.018 }], 10), star)); o.add(a); }
     o.scale.setScalar(s); g.add(o);
   };
-  [[1.55, -0.2, 0.62, 0.4], [-4.4, -1.2, 0.8, 1.3], [5.2, -1.4, 0.7, 2.2]].forEach((o, i) => { starfish(...o); spot(10 + i, o[0], o[1], o[2] * 0.36, 0.55); });
+  [[1.55, -0.2, 0.62, 0.4], [-4.4, -1.2, 0.8, 1.3], [5.2, -1.4, 0.7, 2.2]].forEach((o) => { starfish(...o); dab(o[0], o[1], o[2] * 0.36, 0.55); });
 
   // A bottle with a note inside, half sunk in the sand.
   const bottle = new Group();
@@ -642,10 +657,18 @@ export function makeSeabed(floorY) {
   // Moves the bottle, and the dark spots under it: strong where it is sunk, gone where the neck lifts clear.
   const place = (x, y, z) => {
     bottle.position.set(x, y, z); bottle.updateMatrix();
-    for (let i = 0; i < 3; i++) { const v = new Vector3(0, 0.08 + i * 0.22, 0).applyMatrix4(bottle.matrix); spot(13 + i, v.x, v.z + 0.03, 0.2, Math.max(0, 0.62 - v.y * 1.1)); }
+    for (let i = 0; i < 3; i++) { const v = new Vector3(0, 0.08 + i * 0.22, 0).applyMatrix4(bottle.matrix); spot(i, v.x, v.z + 0.03, 0.2, Math.max(0, 0.62 - v.y * 1.1)); }
   };
   // The same under each boot, fading as it lifts.
-  const tread = (i, x, y, z) => spot(16 + i, x, z, 0.21, 0.8 * Math.max(0, 1 - Math.max(0, y - 0.04) / 0.45));
-  g.userData = { bottle, glass, sand, height: H, place, tread };
+  const tread = (i, x, y, z) => spot(3 + i, x, z, 0.21, 0.8 * Math.max(0, 1 - Math.max(0, y - 0.04) / 0.45));
+
+  const wreck = makeWreck(small); g.add(wreck);
+  // Wide screens show the whole wreck. On a phone it moves in and back, so the bow and a mast fit below the text.
+  const arrange = (wide) => {
+    const x = wide ? 6 : 2.9, z = wide ? -12.2 : -13.5, size = wide ? 1 : 0.62, c = Math.cos(wreck.rotation.y), s = Math.sin(wreck.rotation.y);
+    wreck.position.set(x, floorY + H(x, z), z); wreck.scale.setScalar(size);
+    paint(wreck.userData.foot.map(([a, r]) => [x + a * size * c, z - a * size * s, r * size, 0.72]));
+  };
+  g.userData = { bottle, glass, sand, height: H, place, tread, arrange };
   return g;
 }

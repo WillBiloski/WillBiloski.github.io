@@ -118,12 +118,14 @@ export const skyChunk = /* glsl */ `
 `;
 
 // Makes a built-in material fade into the water. `extra` adds surface detail: GLSL for its colour and
-// roughness, then its normal, with a key of its own so no other material picks up the same shader.
-export function wet(material, density = 0.075, { key = '', uniforms = {}, pars = '', surface = '', normal = '' } = {}) {
+// roughness, then its normal, with a key of its own so no other material picks up the same shader. `vertex` can move
+// points or pass something on.
+export function wet(material, density = 0.075, { key = '', uniforms = {}, pars = '', surface = '', normal = '', vertexPars = '', vertex = '' } = {}) {
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, shared, uniforms);
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vWorldP, vObj;')
+      .replace('#include <common>', `#include <common>\nvarying vec3 vWorldP, vObj;\n${vertexPars}`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\n${vertex}`)
       .replace('#include <project_vertex>', `#include <project_vertex>
         vec4 wpos = vec4(transformed, 1.0);
         #ifdef USE_INSTANCING
