@@ -6,7 +6,7 @@ import {
 import { shared, seaChunk } from './sea.js';
 import { makeJelly } from './models.js';
 import { lettering, FACE } from './lettering.js';
-import { Swimmers, soft } from './swim.js';
+import { Wary, MANNERS, soft } from './swim.js';
 import { fishGeometry, fishMaterial, spellerMaterial, whaleGeometry, whaleMaterial, turtleGeometry, turtleMaterial, beat } from './animals.js';
 
 const rand = (a, b) => a + Math.random() * (b - a);
@@ -51,11 +51,12 @@ class Shoal {
 export class Passersby {
   constructor(scene, small) {
     this.groups = []; this.shoals = []; this.share = 1; // how much of each school to show
-    const add = (geo, mat, groups) => {
-      const shoal = new Shoal(geo, mat, groups.reduce((s, q) => s + q.n, 0));
+    const add = (geo, mat, groups, manners) => {
+      const shoal = new Shoal(geo, mat, groups.reduce((s, q) => s + q.n, 0)); let id = 0;
+      shoal.wary = new Wary(shoal.count, manners);
       for (const q of groups) {
         // A school is long and lens-shaped, thickest in the middle.
-        const fish = Array.from({ length: q.n }, () => { const u = rand(-1, 1), thick = 0.35 + 0.65 * Math.sqrt(1 - u * u); return { x: u * q.spread, y: rand(-1, 1) * q.spread * 0.36 * thick, z: rand(-1, 1) * q.spread * 0.5 * thick, s: q.size * rand(0.82, 1.18), p: rand(0, TAU), w: rand(0.7, 1.3), beat: rand(0, BEAT), rate: rand(7.6, 10.4) }; });
+        const fish = Array.from({ length: q.n }, () => { const u = rand(-1, 1), thick = 0.35 + 0.65 * Math.sqrt(1 - u * u); return { x: u * q.spread, y: rand(-1, 1) * q.spread * 0.36 * thick, z: rand(-1, 1) * q.spread * 0.5 * thick, s: q.size * rand(0.82, 1.18), p: rand(0, TAU), w: rand(0.7, 1.3), id: id++, beat: rand(0, BEAT), rate: rand(7.6, 10.4) }; });
         this.groups.push({ ...q, shoal, fish, x: rand(-1, 1) * 12, dir: Math.random() < 0.5 ? -1 : 1, phase: rand(0, TAU) });
       }
       scene.add(shoal.mesh); this.shoals.push(shoal);
@@ -67,21 +68,22 @@ export class Passersby {
       { d: rand(0.13, 0.17), n: Math.round(95 * k), size: 0.32, spread: 2.4, z: -7.5, v: 0.6 },
       { d: rand(0.24, 0.29), n: Math.round(80 * k), size: 0.34, spread: 2.1, z: -5.5, v: 0.8 },
       { d: rand(0.36, 0.41), n: Math.round(70 * k), size: 0.34, spread: 2.2, z: -8, v: 0.65 },
-    ]);
-    add(fishGeometry('bass', detail), this.mats.bass, [0.09, 0.12, 0.19, 0.22, 0.31, 0.34, 0.45].map((d) => ({ d: d + rand(-0.015, 0.015), n: 1 + Math.floor(Math.random() * 3), size: rand(1.0, 1.5), spread: 1.7, z: rand(-5, -2.2), v: rand(0.45, 0.8) })));
-    add(fishGeometry('lantern', detail), this.mats.lantern, [0.62, 0.7, 0.76, 0.83, 0.9].map((d) => ({ d: d + rand(-0.02, 0.02), n: Math.round(20 * k), size: 0.36, spread: 2.6, z: rand(-6, -2.5), v: rand(0.3, 0.5) })));
+    ], MANNERS.menhaden);
+    add(fishGeometry('bass', detail), this.mats.bass, [0.09, 0.12, 0.19, 0.22, 0.31, 0.34, 0.45].map((d) => ({ d: d + rand(-0.015, 0.015), n: 1 + Math.floor(Math.random() * 3), size: rand(1.0, 1.5), spread: 1.7, z: rand(-5, -2.2), v: rand(0.45, 0.8) })), MANNERS.bass);
+    add(fishGeometry('lantern', detail), this.mats.lantern, [0.62, 0.7, 0.76, 0.83, 0.9].map((d) => ({ d: d + rand(-0.02, 0.02), n: Math.round(20 * k), size: 0.36, spread: 2.6, z: rand(-6, -2.5), v: rand(0.3, 0.5) })), MANNERS.lantern);
   }
   update(dt, t, ctx) {
     const half = ctx.visW / 2;
-    for (const s of this.shoals) s.used = 0;
+    for (const s of this.shoals) { s.used = 0; s.wary.begin(ctx.pointer, ctx.camZ, ctx.camY); }
     for (const g of this.groups) {
       const y = g.d * ctx.floorY;
       const edge = half * (1 + -g.z / ctx.camZ) + g.spread + 1.5;
       g.x += g.dir * g.v * dt;
       if (g.x * g.dir > edge) { g.dir *= Math.random() < 0.5 ? -1 : 1; g.x = -g.dir * edge; }
       // Only what is near the frame gets worked out and drawn.
-      if (Math.abs(y - ctx.camY) > ctx.visH * 0.5 * (1 - g.z / ctx.camZ) + g.spread + 1) continue;
-      const { pos, rot, info } = g.shoal, q = g.phase, tight = 0.86 + 0.24 * Math.sin(t * 0.21 + q * 2) + 0.08 * Math.sin(t * 0.53 + q);
+      if (Math.abs(y - ctx.camY) > ctx.visH * 0.5 * (1 - g.z / ctx.camZ) + g.spread + 1) { if (g.seen) { g.seen = false; for (const f of g.fish) g.shoal.wary.forget(f.id); } continue; }
+      g.seen = true;
+      const { pos, rot, info, wary } = g.shoal, q = g.phase, tight = 0.86 + 0.24 * Math.sin(t * 0.21 + q * 2) + 0.08 * Math.sin(t * 0.53 + q);
       const count = Math.max(1, Math.round(g.n * this.share));
       for (let i = 0; i < g.n; i++) {
         const f = g.fish[i], extra = i >= count; if (extra && (f.show ?? 0) < 0.004) continue;
@@ -90,19 +92,16 @@ export class Passersby {
         const late = t + (f.x * g.dir) / g.v * 0.55 + 0.25 * Math.sin(f.p * 3), wy = 0.31, wz = 0.24;
         const own = t * (0.5 + 0.25 * f.w) + f.p;
         let x = g.x + f.x * (2 - tight) + Math.sin(own) * 0.22, yy = y + Math.sin(late * wy + q) * 0.32 + f.y * tight + Math.sin(own * 1.3 + 1) * 0.1;
-        const z = g.z + Math.sin(late * wz + q * 1.7) * 0.8 + f.z * tight + Math.cos(own * 0.9) * 0.12;
+        let z = g.z + Math.sin(late * wz + q * 1.7) * 0.8 + f.z * tight + Math.cos(own * 0.9) * 0.12;
         const pitch = (Math.cos(late * wy + q) * 0.32 * wy + Math.cos(own * 1.3 + 1) * 0.03) / (g.v + 0.35), turn = (-Math.cos(late * wz + q * 1.7) * 0.8 * wz + Math.sin(own * 0.9) * 0.06) / g.v;
-        // Fish give the pointer some room.
-        const px = ctx.px * (1 - z / ctx.camZ), py = ctx.camY + (ctx.py - ctx.camY) * (1 - z / ctx.camZ);
-        const dx = x - px, dy = yy - py, d = Math.hypot(dx, dy);
-        const k = f.push || 0;
-        f.push = k + ((d < 1.3 ? 1.3 - d : 0) - k) * Math.min(1, dt * 5);
-        if (d > 0.001) { x += (dx / d) * f.push * 0.9; yy += (dy / d) * f.push * 0.9; }
-        pos[a * 3] = x; pos[a * 3 + 1] = yy; pos[a * 3 + 2] = z;
         // Heading, nose up or down, and the curve of the body through the turn.
-        rot[a * 3] = g.dir > 0 ? turn : Math.PI - turn; rot[a * 3 + 1] = Math.max(-0.3, Math.min(0.3, pitch)); rot[a * 3 + 2] = Math.sin(late * wz + q * 1.7) * 0.3 * g.dir;
+        let yaw = g.dir > 0 ? turn : Math.PI - turn, nose = Math.max(-0.3, Math.min(0.3, pitch)), bend = Math.sin(late * wz + q * 1.7) * 0.3 * g.dir, work = 1;
+        // The pointer can send it off that course for a while.
+        if (!ctx.still && wary.follow(f.id, x, yy, z, yaw, nose, g.v, dt)) { x = wary.x[f.id]; yy = wary.y[f.id]; z = wary.z[f.id]; yaw = wary.yaw[f.id]; nose = wary.pitch[f.id]; bend = bend * 0.4 + wary.bend(f.id); work = wary.effort(f.id, g.v); }
+        pos[a * 3] = x; pos[a * 3 + 1] = yy; pos[a * 3 + 2] = z;
+        rot[a * 3] = yaw; rot[a * 3 + 1] = nose; rot[a * 3 + 2] = bend;
         f.show = ease(f.show, extra ? 0 : open(ctx, x, yy, z, f.s * 0.5, f.s * 0.2), dt, ctx);
-        f.beat = (f.beat + dt * f.rate) % BEAT;
+        f.beat = (f.beat + dt * f.rate * work) % BEAT;
         info[a * 4] = f.show > 0.004 ? f.s : 0; info[a * 4 + 1] = f.beat; info[a * 4 + 2] = f.show;
       }
     }
@@ -120,7 +119,7 @@ class Strays {
     this.f = this.groups.flatMap((g) => Array.from({ length: g.n }, () => ({
       g, size: rand(0.13, 0.23), pace: rand(0.3, 0.55), p: rand(0, TAU), side: rand(0, TAU), show: 0, tone: rand(0.74, 0.86), beat: rand(0, BEAT), rate: rand(6, 9), lead: null, to: null, fresh: true,
     })));
-    this.n = this.f.length; this.swim = new Swimmers(this.n, { turn: 2.6 });
+    this.n = this.f.length; this.swim = new Wary(this.n, MANNERS.strays);
     this.apart = small ? 0.5 : 1; // on a phone they have to share the open water
     this.keep = new Float32Array(4 * 40); this.kept = 0; this.fixed = 0; this.next = rand(9, 15); this.word = null;
   }
@@ -188,8 +187,9 @@ class Strays {
         const to = f && this.groups.filter((g) => g.on && g !== f.g && this.many(g) < 3); if (to?.length) f.to = to[(Math.random() * to.length) | 0];
       }
     }
+    swim.begin(ctx.pointer, ctx.camZ, -s.y);
     this.f.forEach((f, i) => {
-      let g = f.g; const k = 1 - swim.z[i] / ctx.camZ, x = swim.x[i] / k, y = swim.y[i] / k, room = near ? this.room(x, y) : 1, ox = this.outX, oy = this.outY;
+      let g = f.g; const k = 1 - swim.z[i] / ctx.camZ, x = swim.x[i] / k, y = swim.y[i] / k, room = near ? this.room(x, y) : 9, ox = this.outX, oy = this.outY;
       let show = near && g.on && room > -0.06 && !f.fresh ? 1 : 0, leave = 0;
       if (f.to && near) {
         // Straight over there if the way is clear. If not, off out of the side of the frame, to turn up again beyond the word.
@@ -213,9 +213,8 @@ class Strays {
           vx = Math.cos(yaw) * v + (tx - swim.x[i]) * 0.9; vy = (ty - swim.y[i]) * 0.7; vz = -Math.sin(yaw) * v + (tz - swim.z[i]) * 0.9;
           const l = Math.hypot(vx, vy, vz), most = f.pace * 1.9; if (l > most) { vx *= most / l; vy *= most / l; vz *= most / l; }
         }
-        // Nothing it wants matters more than keeping clear.
-        const push = near ? soft((0.26 - room) / 0.26) : 0; if (push > 0) { const into = Math.min(0, vx * ox + vy * oy); vx += ox * (push * 0.6 - into * push); vy += oy * (push * 0.6 - into * push); }
-        swim.steer(i, vx, vy, vz, dt);
+        swim.state[i] = 1; swim.count++; swim.notice(i, s.x + swim.x[i], swim.y[i], swim.z[i], dt);
+        swim.flee(i, vx, vy, vz, dt, room, ox, oy);
       }
       f.show = ctx.still ? show : f.show + Math.max(-dt * 3, Math.min(dt * 1.1, show - f.show));
       f.beat = (f.beat + dt * f.rate * swim.effort(i, f.pace)) % BEAT;
@@ -231,7 +230,7 @@ export class SpellingSchool {
   constructor(scene, small) {
     const n = (this.n = small ? 1000 : 1300), vary = (this.vary = small ? 0.45 : 1);
     this.mat = spellerMaterial();
-    this.strays = new Strays(small);
+    this.strays = new Strays(small); this.wary = new Wary(n, MANNERS.letters);
     this.shoal = new Shoal(fishGeometry('menhaden', 0), this.mat, n + this.strays.n);
     scene.add(this.shoal.mesh);
     this.f = Array.from({ length: n }, () => ({
@@ -270,6 +269,13 @@ export class SpellingSchool {
   }
   // Gives every place in the letters to a fish already on that side of the word. The few left over leave by the nearest side.
   assign(shape, fresh) {
+    // Whoever was off dodging the pointer carries on from there.
+    const w = this.wary;
+    this.f.forEach((f, i) => {
+      if (!w.state[i]) return;
+      const v = w.speed[i]; f.x = w.x[i]; f.y = w.y[i]; f.z = w.z[i]; f.yaw = w.yaw[i]; f.pitch = w.pitch[i];
+      f.vx = Math.cos(f.yaw) * v; f.vy = Math.sin(f.pitch) * v; f.vz = -Math.sin(f.yaw) * v; w.forget(i);
+    });
     const order = [...this.f].sort((a, b) => a.x - b.x), extra = order.length - shape.points.length, left = extra >> 1;
     order.forEach((f, i) => {
       const k = i - left; f.slot = k >= 0 && k < shape.points.length ? k : -1; f.side = k < 0 ? -1 : 1;
@@ -295,12 +301,14 @@ export class SpellingSchool {
     const front = (this.wave - 0.5) * (this.way || 1), len = shape ? shape.size * s.w : 0;
     const { pos, rot, info } = this.shoal;
     const step = Math.min(dt, 0.033);
-    const px = ctx.px, py = ctx.py - camY;
+    const { wary } = this;
+    // The pointer disturbs about a letter's width of a word, and more of a loose school.
+    wary.begin(ctx.pointer, ctx.camZ, 0, shape ? Math.min(1.7, shape.letter * s.w * 1.1) : 2.4);
     // The school travels with its place on the page, so it never trails across the text below.
     const carry = this.home == null || Math.abs(s.y - this.home) > visH ? 0 : s.y - this.home, room = Math.min(1, s.h * 0.3);
     this.home = s.y;
     this.f.forEach((f, i) => {
-      f.y += carry;
+      f.y += carry; wary.y[i] += carry;
       const q = shape && f.slot >= 0 ? shape.points[f.slot] : null, loose = shape && this.clock < f.wait;
       let tx, ty, tz, ts, stiff, damp, show = 1, tilt = 0, face = 0, swell = 0;
       if (q) {
@@ -327,8 +335,6 @@ export class SpellingSchool {
         f.vy += ((ty - f.y) * stiff - f.vy * damp) * step;
         f.vz += ((tz - f.z) * stiff - f.vz * damp) * step;
       }
-      const dx = f.x - px, dy = f.y - py, d = Math.hypot(dx, dy);
-      if (d < 0.75 && d > 0.001) { const k = (0.75 - d) * 95 * step; f.vx += (dx / d) * k; f.vy += (dy / d) * k; }
       f.x += f.vx * step; f.y += f.vy * step; f.z += f.vz * step;
       f.s += (ts - f.s) * Math.min(1, step * 7);
       f.show += Math.max(-step * 1.5, Math.min(step * 3.5, show - f.show));
@@ -337,8 +343,12 @@ export class SpellingSchool {
       f.yaw += da * Math.min(1, step * 11);
       f.pitch += ((home ? tilt : Math.max(-0.7, Math.min(0.7, Math.atan2(f.vy, sp + 0.4)))) - f.pitch) * Math.min(1, step * 9);
       f.beat = (f.beat + step * f.rate * (1 + Math.min(1.2, sp * 0.4))) % BEAT;
-      pos[i * 3] = f.x; pos[i * 3 + 1] = camY + f.y; pos[i * 3 + 2] = f.z;
-      rot[i * 3] = f.yaw; rot[i * 3 + 1] = f.pitch;
+      let bend = 0;
+      if (!ctx.still && !loose && (q || !shape) && wary.follow(i, f.x, f.y, f.z, f.yaw, f.pitch, sp, step)) {
+        pos[i * 3] = wary.x[i]; pos[i * 3 + 1] = camY + wary.y[i]; pos[i * 3 + 2] = wary.z[i]; rot[i * 3] = wary.yaw[i]; rot[i * 3 + 1] = wary.pitch[i];
+        bend = wary.bend(i); f.beat += step * f.rate * (wary.effort(i, sp) - 1);
+      } else { pos[i * 3] = f.x; pos[i * 3 + 1] = camY + f.y; pos[i * 3 + 2] = f.z; rot[i * 3] = f.yaw; rot[i * 3 + 1] = f.pitch; }
+      rot[i * 3 + 2] = bend;
       info[i * 4] = f.show > 0.004 ? f.s : 0; info[i * 4 + 1] = f.beat; info[i * 4 + 2] = f.show; info[i * 4 + 3] = f.tone + swell * 0.1;
     });
     this.strays.update(step, t, ctx, s, shape, word, this.shoal, this.n);

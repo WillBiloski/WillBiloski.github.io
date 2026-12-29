@@ -10,6 +10,7 @@ import { makeIsland } from './island.js';
 import { makeDiver, makeBoat, makeSeabed, POSES, applyPose } from './models.js';
 import { Passersby, SpellingSchool, Giants, Bubbles, Silt, makePlankton } from './life.js';
 import { Splash } from './splash.js';
+import { Pointer } from './swim.js';
 
 const FOV = 32;
 const TAN = Math.tan((FOV * Math.PI) / 360);
@@ -126,7 +127,7 @@ export function createScene(canvas, { small, still }) {
   const splash = new Splash(scene, bubbles.uPx, sea, small), silt = new Silt(scene, bubbles.uPx);
   scene.add(makePlankton(bubbles.uPx, small ? 260 : 520));
 
-  const ctx = { visW: 1, visH: 1, camZ: 11, camY: 0, floorY: -90, px: 999, py: 999, school: { near: false, active: false, x: 0, y: 0, w: 5, h: 1.5, free: 0, words: [] }, quiet: { on: 0, x: 0, y: 0, w: 1, h: 1 }, diver: { x: 0, y: 0 } };
+  const ctx = { visW: 1, visH: 1, camZ: 11, camY: 0, floorY: -90, px: 999, py: 999, school: { near: false, active: false, x: 0, y: 0, w: 5, h: 1.5, free: 0, words: [] }, quiet: { on: 0, x: 0, y: 0, w: 1, h: 1 }, diver: { x: 0, y: 0 }, pointer: new Pointer() };
   const L = { W: 1, H: 1, wide: true, max: 1, stops: [] };
   const P = { ...POSES.stand };
   const body = { low: 0, high: 0, x: 0, z: 0, up: 0, head: new Vector3() }, calm = {}; // for the splash
@@ -278,7 +279,7 @@ export function createScene(canvas, { small, still }) {
     shared.uGlass.value = cam.z - 5;
     sea.material.uniforms.uPV.value.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     sea.material.uniforms.uInvPV.value.copy(sea.material.uniforms.uPV.value).invert();
-    ctx.px = input.x * ctx.visW * 0.5; ctx.py = cam.y + input.y * ctx.visH * 0.5;
+    ctx.px = input.x * ctx.visW * 0.5; ctx.pointer.update(dt, input, ctx);
 
     // Boat, riding the same waves as the waterline.
     const bob = still ? 0 : 1, bs = boat.group.scale.x;
