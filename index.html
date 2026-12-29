@@ -194,7 +194,15 @@
   <h2 id="t-winters" tabindex="-1" data-text="winters.title">Is Ithaca losing its winters?</h2>
   <p class="lead" data-text="winters.summary">A scrolling data story that tests whether Ithaca is getting less snow, using 130 years of daily NOAA weather records.</p>
   <p class="go"><a class="btn" href="https://williambiloski-ithacawinters.share.connect.posit.cloud" target="_blank" rel="noopener" data-text="winters.button">Read the story</a> <a class="btn quiet" href="https://github.com/WillBiloski/Is-Ithaca-losing-its-winter-data-story" target="_blank" rel="noopener" data-text="shared.code">View the code</a></p>
-  <figure class="live" data-src="https://williambiloski-ithacawinters.share.connect.posit.cloud" data-load="Load the live version here" data-text-data-load="{shared.load}" data-text-data-title="{winters.live}" data-title="Is Ithaca losing its winters? Live story"><img src="assets/img/winters.webp" width="1400" height="892" loading="lazy" data-text-alt="{winters.picture}" alt="Bar chart of total snowfall in Ithaca each winter from 1895 to 2026. The average is 62 inches, and most recent winters fall below it."></figure>
+  <figure class="live" data-src="https://williambiloski-ithacawinters.share.connect.posit.cloud" data-load="Load the live version here" data-text-data-load="{shared.load}" data-text-data-title="{winters.live}" data-title="Is Ithaca losing its winters? Live story"><img src="assets/img/winters.webp" width="1400" height="892" loading="lazy" data-text-alt="{winters.picture}" alt="Bar chart of total snowfall in Ithaca each winter from 1895 to 2026. The average is 62 inches, and most recent winters fall below it.">
+    <div class="drawn" hidden>
+      <p class="name" data-text="winters.chart">Total snowfall in Ithaca each winter</p>
+      <div class="key"><span class="block" style="--c:#d5301f" data-text="winters.recent">Last ten winters</span><span class="block" style="--c:#17685b" data-text="winters.earlier">Earlier winters</span><span class="dash" style="--c:#08282c" data-text="winters.average">Average</span></div>
+      <div class="plot" data-text-data-about="{winters.about}" data-about="Bar chart of total snowfall in Ithaca for 105 winters from 1895 to 2026. The average is 62 inches. The highest is 117 inches, in 1994, and the last ten winters average 52 inches. Use the left and right arrow keys to read each winter."></div>
+      <p class="note" data-text="winters.note">Gaps are winters with too many missing days.</p>
+      <details><summary data-text="winters.table">Show the numbers</summary><div class="scroll"><table><thead><tr><th scope="col" data-text="winters.year">Winter ending</th><th scope="col" data-text="winters.snow">Snowfall</th></tr></thead><tbody></tbody></table></div></details>
+    </div>
+  </figure>
   <h3 data-text="winters.heading">What I found</h3>
   <ul data-text="winters.points">
     <li>The last ten winters averaged 52 inches of snow, 24% less than the 1951 to 2000 average.</li>
@@ -213,9 +221,9 @@
   <p class="go"><a class="btn" href="https://github.com/RamirezDevOps/us-airfare-trend-analysis/blob/main/project.ipynb" target="_blank" rel="noopener" data-text="airfare.button">Read the notebook</a> <a class="btn quiet" href="https://github.com/RamirezDevOps/us-airfare-trend-analysis" target="_blank" rel="noopener" data-text="shared.code">View the code</a></p>
   <figure class="chart">
     <figcaption data-text="airfare.chart">Average U.S. airfare by year</figcaption>
-    <div id="fares" data-text-data-about="{airfare.about}" data-about="Line chart. In 2024 dollars the average fare fell from $462 in 1993 to $255 in 2024. The price paid rose from $213 to $255. Use the left and right arrow keys to read each year."></div>
+    <div class="plot" data-text-data-about="{airfare.about}" data-about="Line chart. In 2024 dollars the average fare fell from $462 in 1993 to $255 in 2024. The price paid rose from $213 to $255. Use the left and right arrow keys to read each year."></div>
     <p class="note" data-text="airfare.note">The source has no fares for 1995.</p>
-    <details><summary data-text="airfare.table">Show the numbers</summary><div class="scroll"><table id="fares-table"><thead><tr><th scope="col" data-text="airfare.year">Year</th><th scope="col" data-text="airfare.paid">Price paid</th><th scope="col" data-text="airfare.real">In 2024 dollars</th></tr></thead><tbody></tbody></table></div></details>
+    <details><summary data-text="airfare.table">Show the numbers</summary><div class="scroll"><table><thead><tr><th scope="col" data-text="airfare.year">Year</th><th scope="col" data-text="airfare.paid">Price paid</th><th scope="col" data-text="airfare.real">In 2024 dollars</th></tr></thead><tbody></tbody></table></div></details>
   </figure>
   <h3 data-text="airfare.heading">What we found</h3>
   <ul data-text="airfare.points">
@@ -233,7 +241,15 @@
   <h2 id="t-movies" tabindex="-1" data-text="movies.title">Video game movies</h2>
   <p class="lead" data-text="movies.summary">An analysis of 240 released and announced video game films: who makes them, what they earn, and who likes them.</p>
   <p class="go"><a class="btn" href="https://williambiloski-videogameanalysis.share.connect.posit.cloud" target="_blank" rel="noopener" data-text="movies.button">Read the report</a> <a class="btn quiet" href="https://github.com/WillBiloski/Video-game-movie-analysis" target="_blank" rel="noopener" data-text="shared.code">View the code</a></p>
-  <figure class="live tall" data-src="https://williambiloski-videogameanalysis.share.connect.posit.cloud" data-load="Load the live version here" data-text-data-load="{shared.load}" data-text-data-title="{movies.live}" data-title="Video game movies, live report"><img src="assets/img/films.webp" width="1200" height="1500" loading="lazy" data-text-alt="{movies.picture}" alt="Scatter plot of worldwide box office by release year, adjusted for inflation, with a rising trend line. The Super Mario Bros. Movie and A Minecraft Movie are far above the rest."></figure>
+  <figure class="live tall" data-src="https://williambiloski-videogameanalysis.share.connect.posit.cloud" data-load="Load the live version here" data-text-data-load="{shared.load}" data-text-data-title="{movies.live}" data-title="Video game movies, live report"><img src="assets/img/films.webp" width="1200" height="1500" loading="lazy" data-text-alt="{movies.picture}" alt="Scatter plot of worldwide box office by release year, adjusted for inflation, with a rising trend line. The Super Mario Bros. Movie and A Minecraft Movie are far above the rest.">
+    <div class="drawn" hidden>
+      <p class="name" data-text="movies.chart">Worldwide box office of video game films</p>
+      <div class="key"><span class="dot" style="--c:#d5301f" data-text="movies.double">Made at least double its budget</span><span class="dot ring" style="--c:#08282c" data-text="movies.less">Made less than that</span><span class="dash" style="--c:#08282c" data-text="movies.trend">Trend</span></div>
+      <div class="plot" data-text-data-about="{movies.about}" data-about="Scatter plot of 57 video game films by release year and worldwide box office in 2024 dollars, with a rising trend line. The Super Mario Bros. Movie earned about $1,401M and A Minecraft Movie about $933M. Use the left and right arrow keys to read each film."></div>
+      <p class="note" data-text="movies.note">In 2024 dollars, for the 57 films with a published budget and box office.</p>
+      <details><summary data-text="movies.table">Show the numbers</summary><div class="scroll"><table><thead><tr><th scope="col" data-text="movies.film">Film</th><th scope="col" data-text="movies.year">Year</th><th scope="col" data-text="movies.earned">Box office</th><th scope="col" data-text="movies.budget">Budget</th></tr></thead><tbody></tbody></table></div></details>
+    </div>
+  </figure>
   <h3 data-text="movies.heading">What I found</h3>
   <ul data-text="movies.points">
     <li>Nintendo, Sega, and Mojang made 9 of the 25 films from 2019 to 2025 but earned about 74% of the box office.</li>

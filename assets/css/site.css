@@ -294,15 +294,21 @@ article figure img { width: 100%; border-radius: 0.6rem; background: #fff; }
 .close { position: sticky; z-index: 2; float: right; top: 0.25rem; margin: -0.4rem -0.4rem 0 1rem; font: inherit; font-weight: 650; min-height: 2.75rem; padding: 0.45rem 1.2rem; border-radius: 99px; border: 2px solid var(--ink); background: var(--paper); color: var(--ink); cursor: pointer; }
 .close:hover { background: var(--ink); color: var(--foam); }
 
-/* Airfare chart */
-.chart figcaption { font-weight: 750; font-size: 1.1rem; }
-#fares { position: relative; margin-top: 0.5rem; }
+/* Charts */
+.chart figcaption, .drawn .name { font-weight: 750; font-size: 1.1rem; }
+.plot { position: relative; margin-top: 0.5rem; }
 .key { display: flex; flex-wrap: wrap; gap: 0.25rem 1.4rem; font-size: 0.95rem; color: var(--soft); }
 .key span::before { content: ''; display: inline-block; width: 1.3rem; height: 3px; border-radius: 2px; margin-right: 0.5rem; vertical-align: 0.28em; background: var(--c); }
-#fares svg { display: block; width: 100%; margin-top: 0.5rem; touch-action: pan-y; }
-#fares text { font: 500 13px Archivo, sans-serif; fill: var(--soft); }
-#fares .end { font-weight: 750; fill: var(--ink); }
+.key .block::before { width: 0.8rem; height: 0.8rem; vertical-align: -0.06em; }
+.key .dot::before { width: 0.8rem; height: 0.8rem; border-radius: 50%; vertical-align: -0.06em; }
+.key .ring::before { background: none; border: 2px solid var(--c); }
+.key .dash::before { width: 1.5rem; height: 2px; border-radius: 0; background: repeating-linear-gradient(90deg, var(--c) 0 6px, transparent 6px 10px); }
+.drawn .key { margin-top: 0.5rem; }
+.plot svg { display: block; width: 100%; margin-top: 0.5rem; touch-action: pan-y; }
+.plot text { font: 500 13px Archivo, sans-serif; fill: var(--soft); }
+.plot .end { font-weight: 750; fill: var(--ink); }
 .tip { position: absolute; top: 2.2rem; left: 0; pointer-events: none; padding: 0.55rem 0.8rem; border-radius: 0.6rem; background: var(--ink); color: var(--foam); font-size: 0.9rem; line-height: 1.4; white-space: nowrap; visibility: hidden; }
+.drawn .tip { top: 0.5rem; }
 .tip b { display: block; }
 /* Text emptied in content.md takes up no room. */
 [data-text]:empty { display: none !important; }

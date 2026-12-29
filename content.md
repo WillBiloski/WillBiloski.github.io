@@ -136,6 +136,54 @@ A scrolling data story that tests whether Ithaca is getting less snow, using 130
 Read the story
 ```
 
+**Chart title** ([see it](http://127.0.0.1:8820/?show=winters.chart))
+
+```winters.chart
+Total snowfall in Ithaca each winter
+```
+
+**Chart label, red bars** ([see it](http://127.0.0.1:8820/?show=winters.recent))
+
+```winters.recent
+Last ten winters
+```
+
+**Chart label, green bars** ([see it](http://127.0.0.1:8820/?show=winters.earlier))
+
+```winters.earlier
+Earlier winters
+```
+
+**Chart label, dashed line** ([see it](http://127.0.0.1:8820/?show=winters.average))
+
+```winters.average
+Average
+```
+
+**Note under the chart** ([see it](http://127.0.0.1:8820/?show=winters.note))
+
+```winters.note
+Gaps are winters with too many missing days.
+```
+
+**Link that opens the table** ([see it](http://127.0.0.1:8820/?show=winters.table))
+
+```winters.table
+Show the numbers
+```
+
+**First column of the table** ([see it](http://127.0.0.1:8820/?show=winters.year))
+
+```winters.year
+Winter ending
+```
+
+**Second column of the table** ([see it](http://127.0.0.1:8820/?show=winters.snow))
+
+```winters.snow
+Snowfall
+```
+
 **First heading** ([see it](http://127.0.0.1:8820/?show=winters.heading))
 
 ```winters.heading
@@ -206,7 +254,7 @@ Average U.S. airfare by year
 In 2024 dollars
 ```
 
-**Chart label, blue line** ([see it](http://127.0.0.1:8820/?show=airfare.paid))
+**Chart label, dark line** ([see it](http://127.0.0.1:8820/?show=airfare.paid))
 
 ```airfare.paid
 Price paid
@@ -286,6 +334,66 @@ An analysis of 240 released and announced video game films: who makes them, what
 
 ```movies.button
 Read the report
+```
+
+**Chart title** ([see it](http://127.0.0.1:8820/?show=movies.chart))
+
+```movies.chart
+Worldwide box office of video game films
+```
+
+**Chart label, filled marks** ([see it](http://127.0.0.1:8820/?show=movies.double))
+
+```movies.double
+Made at least double its budget
+```
+
+**Chart label, outlined marks** ([see it](http://127.0.0.1:8820/?show=movies.less))
+
+```movies.less
+Made less than that
+```
+
+**Chart label, dashed line** ([see it](http://127.0.0.1:8820/?show=movies.trend))
+
+```movies.trend
+Trend
+```
+
+**Note under the chart** ([see it](http://127.0.0.1:8820/?show=movies.note))
+
+```movies.note
+In 2024 dollars, for the 57 films with a published budget and box office.
+```
+
+**Link that opens the table** ([see it](http://127.0.0.1:8820/?show=movies.table))
+
+```movies.table
+Show the numbers
+```
+
+**First column of the table** ([see it](http://127.0.0.1:8820/?show=movies.film))
+
+```movies.film
+Film
+```
+
+**Second column of the table** ([see it](http://127.0.0.1:8820/?show=movies.year))
+
+```movies.year
+Year
+```
+
+**Third column of the table** ([see it](http://127.0.0.1:8820/?show=movies.earned))
+
+```movies.earned
+Box office
+```
+
+**Fourth column of the table** ([see it](http://127.0.0.1:8820/?show=movies.budget))
+
+```movies.budget
+Budget
 ```
 
 **First heading** ([see it](http://127.0.0.1:8820/?show=movies.heading))
@@ -957,6 +1065,12 @@ Will Biloski in a navy suit and purple tie
 Bar chart of total snowfall in Ithaca each winter from 1895 to 2026. The average is 62 inches, and most recent winters fall below it.
 ```
 
+**Snowfall chart, the version drawn on the page** ([see it](http://127.0.0.1:8820/?show=winters.about))
+
+```winters.about
+Bar chart of total snowfall in Ithaca for 105 winters from 1895 to 2026. The average is 62 inches. The highest is 117 inches, in 1994, and the last ten winters average 52 inches. Use the left and right arrow keys to read each winter.
+```
+
 **Live snowfall story** ([see it](http://127.0.0.1:8820/?show=winters.live))
 
 ```winters.live
@@ -973,6 +1087,12 @@ Line chart. In 2024 dollars the average fare fell from $462 in 1993 to $255 in 2
 
 ```movies.picture
 Scatter plot of worldwide box office by release year, adjusted for inflation, with a rising trend line. The Super Mario Bros. Movie and A Minecraft Movie are far above the rest.
+```
+
+**Movie chart, the version drawn on the page** ([see it](http://127.0.0.1:8820/?show=movies.about))
+
+```movies.about
+Scatter plot of 57 video game films by release year and worldwide box office in 2024 dollars, with a rising trend line. The Super Mario Bros. Movie earned about $1,401M and A Minecraft Movie about $933M. Use the left and right arrow keys to read each film.
 ```
 
 **Live movie report** ([see it](http://127.0.0.1:8820/?show=movies.live))

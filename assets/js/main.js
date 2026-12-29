@@ -2,7 +2,9 @@
 import { gsap, ScrollTrigger } from '../vendor/vendor.js';
 import { createScene } from './scene.js';
 import { cssWater } from './sea.js';
-import { drawFares, fillTable } from './fares.js';
+import { drawFares } from './fares.js';
+import { drawWinters } from './winters.js';
+import { drawFilms } from './films.js';
 
 const $ = (s, el = document) => el.querySelector(s), $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const root = document.documentElement;
@@ -128,6 +130,8 @@ function wait(figure, items, event) {
   for (const i of items) { i.addEventListener(event, done, { once: true }); if (event === 'load') i.addEventListener('error', done, { once: true }); }
   return el;
 }
+// Charts drawn here replace their pictures, which stay in the page for visitors without JavaScript.
+for (const d of $$('.drawn')) { $('img', d.parentNode).remove(); d.hidden = false; }
 for (const f of $$('main figure, dialog figure')) {
   const late = $$('img', f).filter((i) => !i.complete);
   if (late.length) wait(f, late, 'load');
@@ -152,6 +156,11 @@ for (const f of live) {
   f.append(b);
 }
 
+const charts = { 'projects/airfare': drawFares, 'projects/winters': drawWinters, 'projects/movies': drawFilms };
+function draw() {
+  const box = open && $('.plot', open); // gone once the live version has loaded
+  if (box) charts[open.id](box, $('table', open));
+}
 function show(dialog, from) {
   if (open === dialog) return;
   if (open) hide();
@@ -159,7 +168,7 @@ function show(dialog, from) {
   dialog.showModal(); dialog.scrollTop = 0;
   root.classList.add('locked');
   $('h2', dialog).focus({ preventScroll: true });
-  if (dialog.id === 'projects/airfare') { drawFares($('#fares')); fillTable($('#fares-table')); }
+  draw();
   const sheet = $('article', dialog);
   gsap.killTweensOf(sheet);
   if (from && !reduced.matches) {
@@ -339,7 +348,7 @@ addEventListener('resize', () => {
   // A phone's address bar sliding away changes the height a little, which isn't worth a jump.
   const W = layout.W, H = layout.H; measure();
   if (W !== layout.W || H !== layout.H) { backToPlace(); measure(); }
-  clearTimeout(resizeTimer); resizeTimer = setTimeout(() => { if (open?.id === 'projects/airfare') drawFares($('#fares')); }, 150); });
+  clearTimeout(resizeTimer); resizeTimer = setTimeout(draw, 150); });
 arrive();
 // Late fonts can change the page's length, so land on the linked section again unless the visitor has already moved.
 let moved = false;
