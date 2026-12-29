@@ -187,7 +187,7 @@ const plant = (puff) => wet(new MeshStandardMaterial({ color: '#ffffff', roughne
     vec2 push = vec2(sin(surge) * 0.21 + 0.05 + sin(uTime * 1.9 + own * 40.0 - uv.y * 1.6) * 0.045, cos(surge * 0.8 + own * 2.0) * 0.09) * uv.y * uv.y * soft;
     // The puff of silt from his boots brushes past, strongest close by.
     vec2 away = root.xz - uPuff.xy; float far = length(away);
-    push += away / max(far, 0.3) * exp(-far * far * 0.16) * exp(-uPuff.z * 1.1) * sin(clamp(uPuff.z * 2.6 - far * 0.35, 0.0, 3.1416)) * 0.95 * uv.y;
+    push += away / max(far, 0.3) * exp(-far * far * 0.065) * exp(-uPuff.z * 0.7) * sin(clamp(uPuff.z * 2.4 - far * 0.3, 0.0, 3.1416)) * 0.85 * uv.y;
     transformed.y *= 1.0 - 0.4 * dot(push, push);
     transformed += vec3(push.x, 0.0, push.y) * mat3(instanceMatrix) / big;
     vTag = vec3(uv, own);`,
