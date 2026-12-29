@@ -160,6 +160,7 @@ export function makeSea() {
     uBoat: { value: new Vector3(2.6, -0.6, 1) }, // where the boat is, x and z, and its scale
     // The splash: whether there is any, its rings (x, z, age, height), the dip he makes, the foam he leaves, and foam round the crown.
     uStir: { value: 0 }, uRings: { value: new Float32Array(32) }, uDip: { value: new Float32Array(4) }, uFoam: { value: new Float32Array(4) }, uCollar: { value: new Float32Array(4) },
+    uHull: { value: new Float32Array(16) }, // half the width of the hull at the waterline, stern to bow
     uMirror: { value: null },
     uMirrorOn: { value: 0 },
   };
@@ -178,6 +179,7 @@ export function makeSea() {
       uniform vec3 uFwd;
       uniform float uMirrorOn, uWordOn, uStir;
       uniform vec3 uBoat;
+      uniform float uHull[16];
       uniform vec4 uRings[8], uDip, uFoam, uCollar;
       uniform vec4 uWord;
       uniform sampler2D uMirror;
@@ -215,6 +217,17 @@ export function makeSea() {
         float patchy = smoothstep(0.0, 0.2, n - 0.3 - uFoam.z * 0.085 - 0.32 * r * r) * smoothstep(1.25, 0.6, r) * uFoam.w;
         float ring = (length(c) - uCollar.z) / 0.24;
         return clamp(patchy + exp(-ring * ring) * smoothstep(0.25, 0.55, n) * uCollar.w, 0.0, 1.0);
+      }
+
+      // A thin, broken line of foam where the hull meets the water, streaming aft.
+      float lapping(vec2 p) {
+        vec2 h = (p - uBoat.xy) / uBoat.z; float x = (h.x + 3.2) / 0.42;
+        if (x < -1.0 || x > 16.0 || abs(h.y) > 1.6) return 0.0;
+        int i = int(clamp(x, 0.0, 14.0)); float w = mix(uHull[i], uHull[i + 1], clamp(x - float(i), 0.0, 1.0));
+        float past = max(abs(x - 7.5) - 7.5, 0.0) * 0.42, gap = length(vec2(past, max(abs(h.y) - w, 0.0))), k = gap / mix(0.36, 0.17, clamp(x / 15.0, 0.0, 1.0));
+        if (k > 1.0) return 0.0;
+        float n = vnoise(vec2(h.x * 5.0 + uTime * 0.35, h.y * 9.0)) * 0.6 + vnoise(vec2(h.x * 15.0 + uTime * 0.5, h.y * 24.0 - uTime * 0.2)) * 0.4;
+        return clamp(smoothstep(0.3, 0.62, n - 0.3 * k) * (1.0 - k * k) * 0.75 + smoothstep(0.2, 0.7, n) * exp(-k * 6.0) * 0.6, 0.0, 0.8);
       }
 
       // The boat's reflection at a point on the surface, bent by the ripples. Alpha says how much of it is there.
@@ -271,6 +284,7 @@ export function makeSea() {
             vec3 surf = mix(body, above, clamp(fres, 0.0, 0.85));
             surf += vec3(1.0, 0.8, 0.55) * pow(max(dot(r, uSun), 0.0), 220.0) * 1.6;
             if (uStir > 0.0) surf = mix(surf, mix(low0, vec3(1.0, 1.02, 0.98), 0.8), foamy(hit.xz) * 0.9);
+            surf = mix(surf, mix(low0, vec3(1.0, 1.02, 0.98), 0.72), lapping(hit.xz));
             // Shade under the hull, so the boat sits in the water.
             vec2 b = ((hit.xz - uBoat.xy) / uBoat.z + vec2(0.1, 0.0)) / vec2(3.6, 1.5);
             surf *= 1.0 - 0.5 * exp(-dot(b, b) * 1.4);

@@ -8,7 +8,7 @@ import {
 import { makeSea, shared, wet } from './sea.js';
 import { makeIsland } from './island.js';
 import { makeDiver, makeSeabed, POSES, applyPose } from './models.js';
-import { makeBoat } from './boat.js';
+import { makeBoat, WL, beamAt } from './boat.js';
 import { Passersby, SpellingSchool, Giants, Bubbles, Silt, makePlankton } from './life.js';
 import { Splash } from './splash.js';
 import { Pointer } from './swim.js';
@@ -116,7 +116,8 @@ export function createScene(canvas, { small, still }) {
   hose.frustumCulled = false; hose.castShadow = hose.receiveShadow = true; scene.add(hose);
 
   // The boat, diver and hose are drawn a second time for the water to reflect. They and the lights share a layer of their own.
-  const mirror = { target: small ? null : new WebGLRenderTarget(2, 2, { type: HalfFloatType }), cam: new PerspectiveCamera(), layer: 1 };
+  // The picture keeps smaller copies of itself (1008 blends between them), so where a ripple squeezes it, fine rigging blurs instead of turning to noise.
+  const mirror = { target: small ? null : new WebGLRenderTarget(2, 2, { type: HalfFloatType, generateMipmaps: true, minFilter: 1008 }), cam: new PerspectiveCamera(), layer: 1 };
   mirror.cam.layers.set(mirror.layer);
   for (const g of [boat.group, diver.group, hose, island, sun, back, hemi, lampLight]) g.traverse((o) => o.layers.enable(mirror.layer));
   if (mirror.target) sea.material.uniforms.uMirror.value = mirror.target.texture;
@@ -303,6 +304,8 @@ export function createScene(canvas, { small, still }) {
     boat.group.position.y = ride + sway.y; boat.group.rotation.z = Math.sin(time * 0.72 + 1) * 0.018 * bob + sway.roll; boat.group.rotation.x = 0.05 + Math.sin(time * 0.6) * 0.025 * bob + sway.pitch;
     // Gone for good once the keel is above the top of the view.
     boat.group.visible = cam.y + TAN * (cam.z + 1.8) > -1.7 * bs; island.visible = cam.y > -0.9;
+    // Where the water stands on her side, for the line of foam: it moves as she bobs and rolls.
+    if (cam.y > 0) WL.forEach((x, i) => { sea.material.uniforms.uHull.value[i] = beamAt(x, 0.9 * boat.group.rotation.x - boat.group.position.y / bs - x * boat.group.rotation.z); });
     // From above, the keel would show as a loose red block under the waterline, so it grows in as the camera goes down.
     boat.keel.scale.y = Math.max(0.01, smooth(0.67, 0.84, s)); boat.keel.visible = s > 0.67;
 

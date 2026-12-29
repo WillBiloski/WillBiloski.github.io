@@ -34,6 +34,11 @@ const side = (x, y) => {
   return b * Math.max(0, 1 - q * q) ** (ez(x) / 2);
 };
 
+// How wide she is at the waterline, at each of these places along her length, for the foam the sea draws around her. `y` is how
+// high the water stands on her there.
+export const WL = Array.from({ length: 16 }, (_, i) => mix(-3.2, 3.1, i / 15));
+export const beamAt = (x, y) => side(x, Math.max(y, at(x)[2] + 0.002));
+
 function grid(nu, nv, f, skip) {
   const p = [], u = [], ix = [];
   for (let i = 0; i <= nu; i++) for (let j = 0; j <= nv; j++) {
@@ -99,6 +104,9 @@ function bake(g) {
   }
 }
 
+// Puts vObj, where the surface detail of a material sits, in the boat's own units.
+const at0 = 'position / length(modelMatrix[0].xyz)';
+
 // `small` is the phone version: the same boat, with less in the parts nobody can make out at that size.
 export function makeBoat(small) {
   const g = new Group();
@@ -113,22 +121,49 @@ export function makeBoat(small) {
     const sheer = (d, lw, col) => { c.strokeStyle = col; c.lineWidth = lw; c.beginPath(); for (let i = 0; i <= 80; i++) { const x = mix(-3.2, 3.56, i / 80); c.lineTo(((x + 3.2) / 6.8) * w, y(at(x)[1] - d)); } c.stroke(); };
     sheer(0.155, 24, '#14313a'); sheer(0.188, 5, '#c79a4b');
     band(0.115, 0.2, '#14313a'); band(-0.75, 0.095, '#b52f22');
-    // Rain streaks, and a green tide mark where she sits in the water.
+    // Rain streaks.
     for (let i = 0; i < 46; i++) { const x = Math.random() * w, l = 30 + Math.random() * 170, k = c.createLinearGradient(0, y(0.9), 0, y(0.9) + l); k.addColorStop(0, 'rgba(110,98,66,.09)'); k.addColorStop(1, 'rgba(92,84,60,0)'); c.fillStyle = k; c.fillRect(x, y(0.9), 3 + Math.random() * 8, l); }
-    for (let i = 0; i < 900; i++) { const x = Math.random() * w; c.fillStyle = `rgba(52,74,44,${Math.random() * 0.4})`; c.fillRect(x, y(0.1 + Math.random() * 0.03), 2 + Math.random() * 9, 3 + Math.random() * 22); }
     speck(c, w, h, 9000, '60,60,50', 0.06, 3);
   });
-  const hullMat = wet(new MeshPhysicalMaterial({ map: hullTex, roughness: 0.32, clearcoat: 0.7, clearcoatRoughness: 0.12, side: DoubleSide }));
+  const hullMat = wet(new MeshPhysicalMaterial({ map: hullTex, roughness: 0.32, clearcoat: 0.7, clearcoatRoughness: 0.12, side: DoubleSide }), undefined, {
+    key: 'hull', at: at0, pars: 'uniform float uGlow;',
+    surface: /* glsl */ `
+      float scuff = grain(vObj * 4.0).w * 0.6 + grain(vObj * 15.0 + 3.0).w * 0.4;
+      // A wet band just above the waterline, lapping up and down, with a little weed where it never dries.
+      float damp = smoothstep(0.17, 0.09, vObj.y + (scuff - 0.5) * 0.08 + 0.018 * sin(vObj.x * 2.6 + uTime * 0.8) + 0.012 * sin(vObj.x * 6.1 - uTime * 1.1));
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.07, 0.1, 0.045), smoothstep(0.5, 0.72, scuff) * smoothstep(0.17, 0.1, vObj.y) * smoothstep(-0.02, 0.06, vObj.y) * 0.55);
+      diffuseColor.rgb *= (0.95 + 0.1 * scuff) * (1.0 - 0.3 * damp);
+      roughnessFactor = mix(roughnessFactor * (0.7 + 0.6 * scuff), 0.08, damp);`,
+    normal: /* glsl */ `
+      normal = normalize(normal + (viewMatrix * vec4(grain(vObj * vec3(1.6, 2.6, 2.6)).xyz * 0.012 + grain(vObj * 21.0).xyz * 0.006, 0.0)).xyz);
+      // Light thrown up off the ripples, the same net as below the surface, gone by halfway up. Below the surface it plays on her underside too.
+      float up = smoothstep(0.52, 0.05, vObj.y);
+      if (vWorldP.y > 0.0 && up * uGlow > 0.0) totalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.88, 0.68) * pow(net(vec2(vWorldP.x * 1.5 + vWorldP.y * 0.9, vWorldP.y * 3.4 - uTime * 0.16) * 1.5), 0.8) * up * uGlow * 1.5;
+      else totalEmissiveRadiance += diffuseColor.rgb * caustics(vWorldP, vec3(0.0, 0.3, 0.0)) * 0.14;`,
+  });
   const tile = (t) => { t.wrapS = t.wrapT = RepeatWrapping; return t; };
   const wood = (base, lines, gap) => tile(texture(512, 512, (c, w, h) => {
     c.fillStyle = base; c.fillRect(0, 0, w, h);
     for (let i = 0; i < 700; i++) { c.fillStyle = `rgba(${Math.random() > 0.5 ? '70,40,18' : '225,180,120'},${Math.random() * 0.13})`; c.fillRect(Math.random() * w - 60, Math.random() * h, 60 + Math.random() * 260, 1 + Math.random() * 1.5); }
     for (let k = 0; k < lines; k++) { c.fillStyle = `rgba(60,34,14,${Math.random() * 0.14})`; c.fillRect(0, (k * h) / lines, w, h / lines); c.fillStyle = gap; c.fillRect(0, (k * h) / lines, w, 3.2); }
   }));
-  const deckTex = wood('#b98a58', 16, '#33241a'), boxTex = wood('#a5622f', 0, '#000');
-  const deckMat = std({ map: deckTex, roughness: 0.78, side: DoubleSide });
-  const varnish = wet(new MeshPhysicalMaterial({ map: boxTex, roughness: 0.55, clearcoat: 0.3, clearcoatRoughness: 0.3 }));
-  const varnishD = wet(new MeshPhysicalMaterial({ map: boxTex, roughness: 0.55, clearcoat: 0.3, clearcoatRoughness: 0.3, side: DoubleSide }));
+  const deckTex = wood('#b08a5e', 16, '#33241a'), boxTex = wood('#97693f', 0, '#000');
+  // Weather on the wood: long streaks along the grain, patches rubbed pale and dull, and a surface that is never quite flat.
+  const worn = (key, plank, bare, much, extra = '') => ({
+    key, at: at0,
+    surface: /* glsl */ `
+      float streak = grain(vObj * vec3(2.6, 22.0, 22.0)).w * 0.55 + grain(vObj * vec3(9.0, 58.0, 58.0) + 7.0).w * 0.45;
+      float rub = grain(vObj * vec3(3.4, 5.0, 5.0) + 19.0).w * 0.62 + grain(vObj * 17.0).w * 0.38;
+      ${plank}
+      float dull = smoothstep(0.46, 0.74, rub) * ${much};
+      diffuseColor.rgb *= 0.8 + 0.4 * streak;
+      diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.45 + vec3(${bare}) * (0.6 + 0.5 * streak), dull);
+      roughnessFactor = clamp(roughnessFactor + (streak - 0.5) * 0.3 + dull * 0.3, 0.2, 1.0);`,
+    normal: `normal = normalize(normal + (viewMatrix * vec4(grain(vObj * vec3(5.0, 46.0, 46.0)).xyz * vec3(0.004, 0.03, 0.03) + grain(vObj * 13.0).xyz * 0.012, 0.0)).xyz);${extra}`,
+  });
+  // Every deck plank is a slightly different piece of wood.
+  const deckMat = std({ map: deckTex, roughness: 0.74, side: DoubleSide }, worn('deck', 'vec2 board = vec2(floor(vObj.z * 17.92), 0.0); board.y = floor(vObj.x * 0.62 + hash21(board.xx + 3.0) * 5.0); diffuseColor.rgb *= 0.86 + 0.26 * hash21(board + 11.0);', '0.24, 0.2, 0.145', '0.5'));
+  const varnish = wet(new MeshPhysicalMaterial({ map: boxTex, roughness: 0.5, clearcoat: 0.32, clearcoatRoughness: 0.28, side: DoubleSide }), undefined, worn('varnish', '', '0.27, 0.185, 0.11', '0.42'));
   const white = std({ color: '#f3efe6', roughness: 0.42 });
   const alloy = std({ color: '#e2e6e6', metalness: 0.62, roughness: 0.3 });
   const wire = std({ color: '#97a2a4', metalness: 0.5, roughness: 0.45 });
@@ -136,7 +171,7 @@ export function makeBoat(small) {
   const iron = std({ color: '#233b3f', metalness: 0.35, roughness: 0.5 });
   const dark = std({ color: '#0e2226', roughness: 0.55 });
   const glass = wet(new MeshPhysicalMaterial({ color: '#12292e', roughness: 0.05, clearcoat: 1, clearcoatRoughness: 0.03 }));
-  const rope = std({ color: '#e9dfc6', roughness: 0.95 }), ropeRed = std({ color: '#b8402f', roughness: 0.95 }), ropeNavy = std({ color: '#2b4d5a', roughness: 0.95 });
+  const rope = std({ color: '#e9dfc6', roughness: 0.95 }), ropeRed = std({ color: '#b8402f', roughness: 0.95, side: DoubleSide }), ropeNavy = std({ color: '#2b4d5a', roughness: 0.95, side: DoubleSide });
 
   /* hull */
   const nx = 90, ns = 40, X = (t) => mix(-3.2, 3.56, 1 - (1 - t) ** 1.25);
@@ -177,7 +212,7 @@ export function makeBoat(small) {
     add(new BoxGeometry(cl, 0.25, 0.02), white, [cx, C.seat - 0.13, s * (C.w - 0.25)]);
     // Coaming, winches and cleats.
     const lip = (x) => 0.725 + 0.115 * ease(C.a - 0.16, C.a + 0.12, x) + 0.05 * ease(-1.3, C.b, x), zc = s * (C.w + 0.035), run = (f) => Array.from({ length: 19 }, (_, i) => f(mix(C.a - 0.16, C.b + 0.02, i / 18)));
-    for (const o of [-0.016, 0.016]) add(grid(18, 1, (i, j) => { const x = mix(C.a - 0.16, C.b + 0.02, i); return [x, j ? lip(x) : 0.66, zc + s * o, x * 0.4, j * 0.3]; }), varnishD);
+    for (const o of [-0.016, 0.016]) add(grid(18, 1, (i, j) => { const x = mix(C.a - 0.16, C.b + 0.02, i); return [x, j ? lip(x) : 0.66, zc + s * o, x * 0.4, j * 0.3]; }), varnish);
     add(pipe(run((x) => V(x, lip(x), zc)), 0.024, { seg: 2 }), varnish);
     for (const [x, k] of [[-0.98, 1], [-1.5, 0.8]]) {
       add(new BoxGeometry(0.17, 0.03, 0.15), varnish, [x, 0.885, s * (C.w + 0.05)]);
@@ -292,6 +327,9 @@ export function makeBoat(small) {
   // Wind arrow at the masthead.
   thin(add(pipe([crown, crown.clone().add(V(0, 0.13, 0))], 0.006, { straight: true, seg: 1 }), alloy)); thin(add(new BoxGeometry(0.24, 0.008, 0.008), dark, [crown.x, crown.y + 0.13, 0], [0, 0.35, 0])); thin(add(new BoxGeometry(0.09, 0.05, 0.004), ropeRed, [crown.x - 0.11, crown.y + 0.13, 0.04], [0, 0.35, 0]));
 
+  // Rigging on the sun's side of the sails. It is too fine for the shadow map, so each sail works out its shade from where the wires run.
+  const shades = [split, crown, V(mx - 0.16, 0.77, -0.97), V(mx - 0.2, 3.92, -0.52), V(mx - 0.2, 3.92, -0.52), hounds, V(mx - 0.02, 0.77, -0.94), mast(3.76)];
+
   /* sails: a grid between three corners, with an aerofoil curve */
   const sail = (luff, leech, camber, twist, draw, relief) => {
     const f = (i, j) => {
@@ -302,8 +340,41 @@ export function makeBoat(small) {
       return [q.x, q.y, q.z + curve + twist * Math.sin(Math.PI * Math.min(1, i * 0.9)) * j ** 1.5 + pull(Math.atan2(i * 3, 1 - j + 0.02), Math.hypot(1 - j, i * 2)) + pull(Math.atan2(i * 3, j + 0.02), Math.hypot(j, i * 2)) * 0.6, j, i];
     };
     const m = std({ map: texture(2048, 2048, draw), bumpMap: texture(1024, 1024, relief, false), bumpScale: 3.2, roughness: 0.82, side: DoubleSide, emissive: new Color('#fff1dc'), emissiveIntensity: 0.05 }, {
-      key: 'sail', pars: 'uniform vec3 uSunDir; uniform float uGlow;',
-      normal: 'totalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.8, 0.54) * uGlow * max(-dot(normal, (viewMatrix * vec4(uSunDir, 0.0)).xyz), 0.0);',
+      key: 'sail', at: 'transformed / length(modelMatrix[0].xyz)', uniforms: { uRig: { value: shades } },
+      vertexPars: /* glsl */ `
+        uniform float uTime;
+        // The loose back edge flutters. Slope in x, movement in y.
+        vec2 flutter(vec2 q) {
+          float k = smoothstep(0.7, 1.0, q.x), p = q.y * 24.0 - uTime * 5.2 + q.x * 7.0; k *= k * 4.0 * q.y * (1.0 - q.y);
+          return k * vec2(5.6 * (0.026 * cos(p) + 0.026 * cos(p * 1.9 + 2.0)), 0.026 * sin(p) + 0.0135 * sin(p * 1.9 + 2.0));
+        }`,
+      vertexNormal: 'objectNormal = normalize(objectNormal - vec3(0.0, flutter(uv).x * objectNormal.z, 0.0));',
+      vertex: 'transformed.xz += flutter(uv).y * vec2(0.7, 1.0);',
+      pars: /* glsl */ `
+        uniform vec3 uSunDir, uRig[8]; uniform float uGlow;
+        // Shade from a wire between here and the sun, wider and fainter the further off it is.
+        float wireShade(vec3 p, vec3 a, vec3 b) {
+          vec3 u = b - a, w = p - a; float ul = dot(u, uSunDir), lw = dot(w, uSunDir);
+          float s = clamp((dot(u, w) - ul * lw) / (dot(u, u) - ul * ul), 0.0, 1.0), t = s * ul - lw, soft = 0.016 + 0.03 * t;
+          return t < 0.03 ? 0.0 : 0.02 / soft * smoothstep(soft, 0.0, length(w + uSunDir * t - u * s));
+        }`,
+      normal: /* glsl */ `
+        // The cloth is lit from behind, so what counts is how much sun reaches its far side. Its own shadow is left out by only
+        // counting things that stand a little nearer the sun.
+        float lit = 1.0;
+        #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
+          if (receiveShadow) {
+            lit = 0.0;
+            for (int i = 0; i < ${small ? 1 : 3}; i++) {
+              float a = float(i) * 2.1; vec4 q = vDirectionalShadowCoord[0]; q.xy += vec2(cos(a), sin(a)) * ${small ? '0.0' : '0.0035'};
+              lit += getShadow(directionalShadowMap[0], directionalLightShadows[0].shadowMapSize, directionalLightShadows[0].shadowIntensity, -0.022, ${small ? '5.0' : '7.0'}, q);
+            }
+            lit /= ${small ? '1.0' : '3.0'};
+          }
+        #endif
+        for (int i = 0; i < 8; i += 2) lit *= 1.0 - 0.75 * wireShade(vObj, uRig[i], uRig[i + 1]);
+        diffuseColor.rgb *= 0.78 + 0.22 * lit;
+        totalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.8, 0.54) * uGlow * lit * max(-dot(normal, (viewMatrix * vec4(uSunDir, 0.0)).xyz), 0.0);`,
     });
     const o = new Mesh(grid(48, 36, f), m); o.userData.keep = true; g.add(o);
     return (i, j) => { const [x, y, z] = f(i, j); return V(x, y, z); };
@@ -311,6 +382,8 @@ export function makeBoat(small) {
   // Texture x runs from the front edge to the back edge, and y from foot to head.
   const cloth = ({ battens, reefs, number }) => (c, w, h) => {
     c.fillStyle = '#f5efe0'; c.fillRect(0, 0, w, h);
+    // The mainsail is darker where it tucks in behind the mast and down to the boom.
+    if (number) for (const [x, y, k] of [[w * 0.09, 0, 0.3], [0, -h * 0.05, 0.22]]) { const t = y ? c.createLinearGradient(0, h, 0, h + y) : c.createLinearGradient(0, 0, x, 0); t.addColorStop(0, `rgba(58,48,30,${k})`); t.addColorStop(1, 'rgba(58,48,30,0)'); c.fillStyle = t; c.fillRect(0, 0, w, h); }
     speck(c, w, h, 26000, '120,110,85', 0.07, 4);
     const Y = (t) => h * (1 - t), seam = (y, a, lw) => { c.strokeStyle = `rgba(70,72,66,${a})`; c.lineWidth = lw; c.beginPath(); c.moveTo(0, y); c.quadraticCurveTo(w / 2, y + 44, w, y); c.stroke(); };
     for (let i = 1; i < 11; i++) { const y = Y(i / 11); c.fillStyle = `rgba(255,250,236,${i % 2 ? 0.22 : 0})`; c.fillRect(0, y, w, h / 11); seam(y, 0.34, 2.4); seam(y + 11, 0.16, 1.6); }
@@ -336,7 +409,7 @@ export function makeBoat(small) {
   const stay = (y) => V(3.44, 1.07).lerp(hounds, (y - 1.07) / (hounds.y - 1.07)), headJ = stay(5.4), clewJ = V(1.08, 1.42, 0.55);
   const jib = sail((t) => stay(mix(tackJ.y + 0.1, headJ.y, t)), (t) => clewJ.clone().lerp(headJ.clone().add(V(-0.05, 0, 0.01)), t).add(V(Math.sin(Math.PI * t) * 0.09, 0, 0)), 0.125, 0.24, cloth({ battens: [], reefs: [] }), relief([]));
   for (let k = 0; k < 11; k++) thin(add(new TorusGeometry(0.02, 0.006, 6, 12), brass, stay(mix(1.3, 5.3, k / 10)).toArray(), [0, 0.4, 0]));
-  for (let k = 0; k < 3; k++) { const p = jib(0.22 + k * 0.24, 0.1), o = thin(add(new PlaneGeometry(0.2, 0.013), k % 2 ? ropeNavy : ropeRed, [p.x - 0.1, p.y - 0.01, p.z + 0.03], [0, 0.25, 0.05])); o.material.side = DoubleSide; }
+  for (let k = 0; k < 3; k++) thin(add(grid(6, 1, (i, j) => { const p = jib(0.22 + k * 0.24 + (j - 0.5) * 0.004, 0.1 + i * mix(0.075, 0.13, k / 2)); return [p.x, p.y, p.z + 0.012]; }), k % 2 ? ropeNavy : ropeRed));
 
   /* running rigging */
   const sag = (a, b, d, r, m) => thin(add(pipe([a, a.clone().lerp(b, 0.5).add(V(0, -d, 0)), b], r, { n: 6 }), m));
@@ -359,25 +432,6 @@ export function makeBoat(small) {
   const shade = std({ color: '#1c130c', transparent: true, opacity: 0.55, depthWrite: false, side: DoubleSide, alphaMap: texture(128, 128, (c, w, h) => { c.filter = 'blur(12px)'; c.fillStyle = '#000'; c.fillRect(0, 0, w, h); c.fillStyle = '#fff'; c.fillRect(22, 22, w - 44, h - 44); }, false) });
   const deckY = (x, z) => { const [b, top] = at(x); return top - 0.045 + 0.03 * (1 - (z / b) ** 2); };
   for (const [x, z, w, d] of [[px, pz, 0.72, 0.8], [0.4, 0, 2.5, 1.32], [-2.62, -0.38, 0.56, 0.56]]) { const o = thin(add(grid(20, 14, (i, j) => { const u = x + (i - 0.5) * w, q = z + (j - 0.5) * d; return [u, deckY(u, q) + 0.006, q, i, j]; }), shade)); o.renderOrder = 1; }
-
-  /* foam where the hull meets the water */
-  const foamMat = new ShaderMaterial({
-    transparent: true, depthWrite: false, side: DoubleSide, uniforms: { ...shared },
-    polygonOffset: true, polygonOffsetUnits: -9000, // stays above the water as she bobs
-    vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: /* glsl */ `
-      uniform float uTime; varying vec2 vUv;
-      float h(vec2 p) { p = fract(p * vec2(234.34, 435.345)); p += dot(p, p + 34.23); return fract(p.x * p.y); }
-      float n(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
-      void main() {
-        float a = n(vec2(vUv.x * 46.0 + uTime * 0.25, vUv.y * 2.4 - uTime * 0.4)) * 0.6 + n(vec2(vUv.x * 130.0 - uTime * 0.3, vUv.y * 6.0)) * 0.4;
-        float f = smoothstep(0.38 + vUv.y * 0.5, 0.72 + vUv.y * 0.5, a) * (1.0 - vUv.y) + 0.45 * exp(-vUv.y * 7.0);
-        gl_FragColor = vec4(vec3(0.86, 0.93, 0.88), f * 0.42);
-        #include <tonemapping_fragment>
-        #include <colorspace_fragment>
-      }`,
-  });
-  for (const s of [-1, 1]) { const o = add(grid(70, 5, (i, j) => { const x = mix(-3.2, 2.98, i); return [x, 0.012, s * (side(x, 0) - 0.02 + j * mix(0.2, 0.1, i)), i, j]; }), foamMat); o.userData.thin = o.userData.keep = true; o.renderOrder = 2; }
 
   /* diver-down flag, laced to the backstay and streaming aft */
   const flagTex = texture(512, 360, (c, w, h) => { c.fillStyle = '#d5301f'; c.fillRect(0, 0, w, h); c.strokeStyle = '#fff'; c.lineWidth = 84; c.beginPath(); c.moveTo(-40, -28); c.lineTo(w + 40, h + 28); c.stroke(); c.fillStyle = 'rgba(90,20,10,.35)'; c.fillRect(w - 5, 0, 5, h); c.fillStyle = '#efe6d2'; c.fillRect(0, 0, 14, h); });
