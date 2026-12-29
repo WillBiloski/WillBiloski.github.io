@@ -1,713 +1,346 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8"/>
-<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-<title>Will Biloski — A Mixtape</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=IBM+Plex+Mono:ital,wght@0,300;0,400;0,700;1,300;1,400&family=Abril+Fatface&family=DM+Serif+Display:ital@0;1&display=swap" rel="stylesheet">
-<style>
-*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
-:root{
-  --bg:#0e0c0a;
-  --bg2:#161410;
-  --bg3:#1e1b16;
-  --tape:#c8a84b;
-  --tape2:#e8c86a;
-  --red:#d94f3a;
-  --teal:#3ab8a8;
-  --white:#f0ece4;
-  --muted:#6a6458;
-  --label:#f5f0e8;
-  --bebas:'Bebas Neue',sans-serif;
-  --mono:'IBM Plex Mono',monospace;
-  --serif:'DM Serif Display',serif;
-  --abril:'Abril Fatface',serif;
-}
-html{scroll-behavior:smooth}
-body{background:var(--bg);color:var(--white);font-family:var(--mono);overflow-x:hidden}
-
-/* ── NOW PLAYING BAR ── */
-.now-playing{
-  position:fixed;bottom:0;left:0;right:0;z-index:200;
-  background:var(--bg2);
-  border-top:1px solid rgba(200,168,75,0.3);
-  padding:0.6rem 2rem;
-  display:flex;align-items:center;gap:1.5rem;
-}
-.np-vinyl{
-  width:32px;height:32px;
-  border-radius:50%;
-  background:repeating-radial-gradient(circle at 50% 50%,#111008 0px,#111008 1.5px,#2a2418 1.5px,#2a2418 3px);
-  position:relative;flex-shrink:0;
-  animation:spin 2s linear infinite;
-}
-.np-vinyl::after{
-  content:'';position:absolute;top:50%;left:50%;
-  transform:translate(-50%,-50%);
-  width:9px;height:9px;border-radius:50%;
-  background:var(--tape);
-}
-@keyframes spin{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}
-.np-info{flex:1;min-width:0}
-.np-track{font-family:var(--bebas);font-size:0.9rem;letter-spacing:0.08em;color:var(--tape2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.np-artist{font-size:0.65rem;color:var(--muted);letter-spacing:0.1em;text-transform:uppercase}
-.np-progress{flex:2;display:flex;align-items:center;gap:0.75rem}
-.np-time{font-size:0.65rem;color:var(--muted);font-family:var(--mono);flex-shrink:0}
-.np-bar{flex:1;height:3px;background:rgba(255,255,255,0.1);position:relative;cursor:pointer}
-.np-bar-fill{height:100%;background:var(--tape);width:0%;transition:width 0.5s linear}
-.np-bar::after{content:'';position:absolute;top:50%;left:var(--pos,0%);transform:translate(-50%,-50%);width:10px;height:10px;background:var(--tape2);border-radius:50%;transition:left 0.5s linear}
-.np-controls{display:flex;gap:1rem;align-items:center;flex-shrink:0}
-.np-btn{background:none;border:none;color:var(--muted);cursor:pointer;font-size:0.7rem;letter-spacing:0.1em;text-transform:uppercase;font-family:var(--mono);padding:0.25rem 0.5rem;transition:color 0.15s}
-.np-btn:hover,.np-btn.active{color:var(--tape2)}
-
-/* ── HEADER ── */
-.site-header{padding:0;border-bottom:1px solid rgba(200,168,75,0.2)}
-.header-top{display:flex;align-items:center;justify-content:space-between;padding:0.6rem 2rem;border-bottom:1px solid rgba(255,255,255,0.06)}
-.header-logo{font-family:var(--bebas);font-size:1rem;letter-spacing:0.15em;color:var(--tape)}
-.header-nav{display:flex}
-.header-nav a{font-size:0.65rem;letter-spacing:0.12em;text-transform:uppercase;color:var(--muted);text-decoration:none;padding:0.3rem 1rem;border-left:1px solid rgba(255,255,255,0.06);transition:color 0.15s}
-.header-nav a:hover{color:var(--tape2)}
-
-/* ── HERO ── */
-.hero{display:grid;grid-template-columns:380px 1fr;min-height:80vh;border-bottom:1px solid rgba(200,168,75,0.2)}
-
-/* VINYL ART PANEL */
-.hero-vinyl-stage{
-  background:var(--bg3);
-  display:flex;align-items:center;justify-content:center;
-  padding:3rem;
-  border-right:1px solid rgba(200,168,75,0.15);
-  position:relative;overflow:hidden;
-}
-.hero-vinyl-stage::before{
-  content:'';position:absolute;inset:0;
-  background:repeating-linear-gradient(0deg,transparent,transparent 3px,rgba(200,168,75,0.015) 3px,rgba(200,168,75,0.015) 4px);
-  pointer-events:none;
-}
-/* warm glow */
-.hero-vinyl-stage::after{
-  content:'';position:absolute;
-  width:340px;height:340px;border-radius:50%;
-  background:radial-gradient(circle,rgba(200,168,75,0.07) 0%,transparent 70%);
-  pointer-events:none;
-}
-
-.vinyl-wrap{
-  position:relative;
-  width:260px;height:260px;
-  z-index:1;
-}
-
-/* THE RECORD */
-.vinyl-disc{
-  width:100%;height:100%;
-  border-radius:50%;
-  background:repeating-radial-gradient(
-    circle at 50% 50%,
-    #080706 0px,#080706 1px,
-    #1a1712 1px,#1a1712 2.5px,
-    #0e0c09 2.5px,#0e0c09 3px
-  );
-  position:relative;
-  animation:spin 3s linear infinite;
-  box-shadow:0 0 0 1px #0a0908, 0 12px 60px rgba(0,0,0,0.9);
-}
-
-/* light sheen */
-.vinyl-disc::before{
-  content:'';position:absolute;inset:0;border-radius:50%;
-  background:conic-gradient(from 190deg,rgba(255,255,255,0) 0deg,rgba(255,255,255,0.06) 35deg,rgba(255,255,255,0) 75deg,rgba(255,255,255,0) 360deg);
-  pointer-events:none;
-}
-
-/* center label */
-.vinyl-center-label{
-  position:absolute;top:50%;left:50%;
-  transform:translate(-50%,-50%);
-  width:36%;height:36%;
-  border-radius:50%;
-  background:var(--label);
-  display:flex;flex-direction:column;
-  align-items:center;justify-content:center;
-  text-align:center;padding:6%;
-  z-index:2;overflow:hidden;
-}
-.vinyl-center-label::before{
-  content:'';position:absolute;inset:0;border-radius:50%;
-  background:repeating-linear-gradient(45deg,transparent 0,transparent 4px,rgba(0,0,0,0.03) 4px,rgba(0,0,0,0.03) 5px);
-}
-.vcl-logo{font-family:var(--mono);font-size:0.38rem;letter-spacing:0.18em;text-transform:uppercase;color:var(--tape);margin-bottom:2px;position:relative;z-index:1}
-.vcl-title{font-family:var(--abril);font-size:clamp(0.55rem,1.2vw,0.75rem);color:#1a1410;line-height:1.1;margin-bottom:2px;position:relative;z-index:1}
-.vcl-artist{font-family:var(--mono);font-size:0.38rem;color:#6a5a3a;letter-spacing:0.08em;margin-bottom:3px;position:relative;z-index:1;font-style:italic}
-.vcl-side{font-family:var(--mono);font-size:0.35rem;letter-spacing:0.12em;color:var(--red);text-transform:uppercase;position:relative;z-index:1}
-
-/* spindle hole */
-.vinyl-hole{
-  position:absolute;top:50%;left:50%;
-  transform:translate(-50%,-50%);
-  width:3%;height:3%;border-radius:50%;
-  background:#030201;z-index:3;
-}
-
-/* tonearm */
-.tonearm-wrap{
-  position:absolute;top:-8%;right:-12%;
-  width:45%;
-  transform-origin:top right;
-  animation:armway 4s ease-in-out infinite alternate;
-  z-index:5;
-}
-@keyframes armway{from{transform:rotate(-20deg)}to{transform:rotate(-13deg)}}
-
-/* ── HERO RIGHT ── */
-.hero-right{padding:4rem 3rem;display:flex;flex-direction:column;justify-content:space-between}
-.hero-eyebrow{font-size:0.65rem;letter-spacing:0.2em;text-transform:uppercase;color:var(--tape);margin-bottom:1rem}
-.hero-title{font-family:var(--bebas);font-size:clamp(3rem,6vw,5rem);letter-spacing:0.04em;line-height:0.95;margin-bottom:0.5rem;color:var(--white);animation:fadeup 0.5s ease both}
-.hero-title .accent{color:var(--tape2)}
-.hero-subtitle{font-family:var(--serif);font-size:1.1rem;font-style:italic;color:var(--muted);margin-bottom:2.5rem;line-height:1.5;animation:fadeup 0.5s 0.1s ease both}
-@keyframes fadeup{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}
-
-.tracklist-preview{border-top:1px solid rgba(255,255,255,0.06);padding-top:1.5rem;margin-bottom:2.5rem;animation:fadeup 0.5s 0.2s ease both}
-.tracklist-label{font-size:0.6rem;letter-spacing:0.2em;text-transform:uppercase;color:var(--muted);margin-bottom:1rem}
-.track-row{display:flex;align-items:center;gap:1rem;padding:0.5rem 0;border-bottom:1px solid rgba(255,255,255,0.04);cursor:pointer;transition:all 0.15s}
-.track-row:hover{padding-left:0.5rem}
-.track-row:last-child{border-bottom:none}
-.track-num{font-family:var(--mono);font-size:0.65rem;color:var(--muted);width:20px;flex-shrink:0}
-.track-name{font-family:var(--bebas);font-size:0.95rem;letter-spacing:0.08em;color:var(--white);flex:1}
-.track-dur{font-family:var(--mono);font-size:0.65rem;color:var(--muted)}
-.track-row.playing .track-name,.track-row.playing .track-num{color:var(--tape2)}
-
-.hero-meta{display:flex;gap:2rem}
-.meta-label{font-size:0.6rem;letter-spacing:0.15em;text-transform:uppercase;color:var(--muted);margin-bottom:0.2rem}
-.meta-val{font-family:var(--bebas);font-size:1.1rem;letter-spacing:0.06em;color:var(--white)}
-
-/* ── SECTION BARS ── */
-.section-bar{display:flex;align-items:center;gap:1.5rem;padding:1rem 2rem;border-bottom:1px solid rgba(200,168,75,0.15);border-top:1px solid rgba(200,168,75,0.15);margin-top:3rem;background:var(--bg2)}
-.section-track-num{font-family:var(--bebas);font-size:2rem;color:var(--tape);opacity:0.4;line-height:1;letter-spacing:0.04em}
-.section-track-title{font-family:var(--bebas);font-size:1.6rem;letter-spacing:0.1em;text-transform:uppercase;color:var(--white)}
-.section-rule{flex:1;height:1px;background:rgba(200,168,75,0.15)}
-.section-side{font-family:var(--mono);font-size:0.6rem;letter-spacing:0.12em;color:var(--muted);text-transform:uppercase}
-
-/* ── SKILLS / TRACKLIST ── */
-.tracklist-full{padding:2rem;border-bottom:1px solid rgba(200,168,75,0.1)}
-.tl-side{margin-bottom:2rem}
-.tl-side-label{font-family:var(--bebas);font-size:0.85rem;letter-spacing:0.2em;color:var(--tape);margin-bottom:1rem;padding-bottom:0.4rem;border-bottom:1px solid rgba(200,168,75,0.2)}
-.tl-grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:0}
-.tl-track{display:flex;align-items:center;gap:0.75rem;padding:0.55rem 0.75rem;border-bottom:1px solid rgba(255,255,255,0.04);transition:background 0.1s;cursor:default}
-.tl-track:hover{background:rgba(200,168,75,0.05)}
-.tl-num{font-family:var(--mono);font-size:0.6rem;color:var(--muted);width:18px;flex-shrink:0}
-.tl-name{font-family:var(--mono);font-size:0.8rem;color:var(--white);flex:1}
-.tl-bar-wrap{width:50px;height:2px;background:rgba(255,255,255,0.08);flex-shrink:0}
-.tl-bar{height:100%;background:var(--tape)}
-
-/* ── LINER NOTES / EXPERIENCE ── */
-.liner-notes{padding:0 2rem;border-bottom:1px solid rgba(200,168,75,0.1)}
-.liner-entry{display:grid;grid-template-columns:200px 1px 1fr;border-bottom:1px solid rgba(255,255,255,0.04);min-height:100px}
-.liner-entry:last-child{border-bottom:none}
-.liner-side{padding:1.5rem 1.5rem 1.5rem 0;display:flex;flex-direction:column;justify-content:space-between}
-.liner-track-num{font-family:var(--bebas);font-size:2.5rem;color:var(--tape);opacity:0.18;line-height:1}
-.liner-role{font-family:var(--bebas);font-size:1rem;letter-spacing:0.06em;color:var(--white)}
-.liner-org{font-family:var(--serif);font-size:0.8rem;font-style:italic;color:var(--tape)}
-.liner-date{font-family:var(--mono);font-size:0.62rem;color:var(--muted);letter-spacing:0.06em;margin-top:0.2rem}
-.liner-badge{display:inline-block;font-family:var(--mono);font-size:0.55rem;letter-spacing:0.12em;text-transform:uppercase;padding:2px 6px;border-radius:2px;margin-top:0.4rem;align-self:flex-start}
-.liner-badge.stem{background:rgba(200,168,75,0.15);color:var(--tape)}
-.liner-badge.pro{background:rgba(217,79,58,0.15);color:var(--red)}
-.liner-badge.vol{background:rgba(58,184,168,0.15);color:var(--teal)}
-.liner-divider{background:rgba(255,255,255,0.06)}
-.liner-content{padding:1.5rem 0 1.5rem 2rem}
-.liner-bullets{list-style:none;display:flex;flex-direction:column;gap:0.6rem}
-.liner-bullets li{font-family:var(--mono);font-size:0.78rem;line-height:1.65;color:rgba(240,236,228,0.65);padding-left:1.2rem;position:relative}
-.liner-bullets li::before{content:'▸';position:absolute;left:0;color:var(--tape);font-size:0.6rem;top:0.15em}
-
-/* ── B-SIDE PROJECT ── */
-.bside{display:grid;grid-template-columns:1fr 1px 280px;border-bottom:1px solid rgba(200,168,75,0.1)}
-.bside-main{padding:3.5rem 3rem;position:relative;overflow:hidden}
-.bside-main::after{content:'B';position:absolute;bottom:-0.15em;right:-0.05em;font-family:var(--abril);font-size:22rem;color:rgba(200,168,75,0.03);line-height:1;pointer-events:none}
-.bside-eyebrow{font-size:0.6rem;letter-spacing:0.2em;text-transform:uppercase;color:var(--tape);margin-bottom:1rem;font-family:var(--mono)}
-.bside-title{font-family:var(--bebas);font-size:clamp(2.5rem,5vw,4rem);letter-spacing:0.04em;line-height:0.95;color:var(--white);margin-bottom:1.5rem}
-.bside-title span{color:var(--tape2)}
-.bside-desc{font-family:var(--mono);font-size:0.8rem;line-height:1.8;color:rgba(240,236,228,0.6);max-width:480px;margin-bottom:2rem}
-.bside-tags{display:flex;flex-wrap:wrap;gap:0.4rem}
-.btag{font-family:var(--mono);font-size:0.62rem;padding:0.25rem 0.6rem;border:1px solid rgba(200,168,75,0.2);color:var(--muted);letter-spacing:0.06em;transition:all 0.15s}
-.btag:hover{border-color:var(--tape);color:var(--tape)}
-.bside-aside{padding:3rem 2.5rem;display:flex;flex-direction:column;gap:1.2rem}
-.aside-head{font-family:var(--bebas);font-size:0.85rem;letter-spacing:0.2em;color:var(--tape);padding-bottom:0.5rem;border-bottom:1px solid rgba(200,168,75,0.15);margin-bottom:0.5rem}
-.riff{padding:0.65rem 0;border-bottom:1px solid rgba(255,255,255,0.04);display:flex;gap:0.8rem}
-.riff-n{font-family:var(--bebas);font-size:1.3rem;color:var(--tape);opacity:0.5;flex-shrink:0;line-height:1}
-.riff-t{font-family:var(--mono);font-size:0.72rem;color:var(--muted);line-height:1.5;font-style:italic}
-
-/* ── EDUCATION ── */
-.edu-section{display:grid;grid-template-columns:1fr 1px 1fr;border-bottom:1px solid rgba(200,168,75,0.1)}
-.edu-left{padding:3rem;position:relative;overflow:hidden}
-.edu-big-num{position:absolute;bottom:-1rem;left:-1rem;font-family:var(--abril);font-size:14rem;color:rgba(200,168,75,0.03);line-height:1;pointer-events:none}
-.edu-gpa{font-family:var(--bebas);font-size:6rem;color:var(--tape2);line-height:0.9;letter-spacing:0.02em;position:relative;z-index:1}
-.edu-gpa-sub{font-family:var(--mono);font-size:0.65rem;letter-spacing:0.15em;text-transform:uppercase;color:var(--muted);margin-bottom:2rem;position:relative;z-index:1}
-.edu-degree{font-family:var(--bebas);font-size:1.3rem;letter-spacing:0.06em;color:var(--white);line-height:1.2;margin-bottom:0.3rem;position:relative;z-index:1}
-.edu-school{font-family:var(--serif);font-style:italic;color:var(--tape);font-size:1rem;margin-bottom:0.2rem;position:relative;z-index:1}
-.edu-grad{font-family:var(--mono);font-size:0.65rem;color:var(--muted);letter-spacing:0.08em;text-transform:uppercase;position:relative;z-index:1}
-.edu-right{padding:3rem}
-.edu-course-head{font-family:var(--bebas);font-size:0.85rem;letter-spacing:0.2em;color:var(--tape);padding-bottom:0.5rem;border-bottom:1px solid rgba(200,168,75,0.2);margin-bottom:1.2rem}
-.course-row{display:flex;align-items:center;gap:0.75rem;padding:0.5rem 0;border-bottom:1px solid rgba(255,255,255,0.04);font-family:var(--mono);font-size:0.78rem;color:rgba(240,236,228,0.6)}
-.course-row::before{content:'';width:4px;height:4px;background:var(--tape);border-radius:50%;flex-shrink:0}
-
-/* ── CONTACT ── */
-.contact-section{display:grid;grid-template-columns:1fr 1px 1fr}
-.contact-left{padding:3rem 2rem;background:var(--bg3)}
-.contact-big{font-family:var(--bebas);font-size:clamp(2.5rem,5vw,4rem);letter-spacing:0.04em;line-height:0.92;color:var(--white);margin-bottom:0.5rem}
-.contact-big span{color:var(--tape2)}
-.contact-sub{font-family:var(--serif);font-style:italic;font-size:0.9rem;color:var(--muted);margin-bottom:2.5rem;line-height:1.6}
-.contact-row{display:flex;align-items:flex-start;gap:1rem;padding:0.9rem 0;border-bottom:1px solid rgba(255,255,255,0.05);text-decoration:none;color:var(--white);transition:padding-left 0.15s}
-.contact-row:hover{padding-left:0.5rem}
-.contact-row:last-child{border-bottom:none}
-.contact-row-label{font-family:var(--mono);font-size:0.58rem;letter-spacing:0.15em;text-transform:uppercase;color:var(--muted);margin-bottom:0.15rem}
-.contact-row-val{font-family:var(--bebas);font-size:1rem;letter-spacing:0.06em;color:var(--white)}
-.contact-right{padding:3rem;display:flex;flex-direction:column;justify-content:center;gap:2rem}
-.sleeve-note{border-left:2px solid var(--tape);padding-left:1.2rem}
-.sleeve-note p{font-family:var(--serif);font-size:1.1rem;font-style:italic;color:var(--white);line-height:1.5;margin-bottom:0.5rem}
-.sleeve-note small{font-family:var(--mono);font-size:0.65rem;color:var(--muted);letter-spacing:0.08em}
-
-/* ── FOOTER ── */
-footer{padding:1.2rem 2rem;border-top:1px solid rgba(200,168,75,0.15);display:flex;align-items:center;justify-content:space-between;background:var(--bg2);margin-bottom:56px}
-.footer-title{font-family:var(--bebas);font-size:1rem;letter-spacing:0.12em;color:var(--tape)}
-.footer-sub{font-family:var(--mono);font-size:0.62rem;color:var(--muted);font-style:italic;letter-spacing:0.06em}
-
-@media(max-width:750px){
-  .hero,.edu-section,.contact-section,.bside{grid-template-columns:1fr}
-  .hero-vinyl-stage{min-height:300px;border-right:none;border-bottom:1px solid rgba(200,168,75,0.15)}
-  .tl-grid{grid-template-columns:1fr}
-  .liner-entry{grid-template-columns:1fr}
-  .liner-divider{display:none}
-  .liner-side{border-bottom:1px solid rgba(255,255,255,0.06)}
-}
-</style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title data-text="site.title">Will Biloski, data science portfolio</title>
+<meta name="description" data-text-content="{site.description}" content="Will Biloski studies information science and data science at Cornell. Projects on Ithaca snowfall, U.S. airfare, and video game movies, plus genomics research.">
+<meta name="theme-color" content="#2f8a78">
+<link rel="canonical" href="https://willbiloski.github.io/">
+<meta property="og:type" content="website">
+<meta property="og:title" data-text-content="{site.title}" content="Will Biloski, data science portfolio">
+<meta property="og:description" data-text-content="{site.share}" content="Dive in: projects on Ithaca snowfall, U.S. airfare, and video game movies, plus genomics research at Cornell.">
+<meta property="og:url" content="https://willbiloski.github.io/">
+<meta property="og:image" content="https://willbiloski.github.io/assets/img/share.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/svg+xml" href="assets/img/icon.svg">
+<link rel="preload" href="assets/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="assets/css/site.css">
+<link rel="modulepreload" href="assets/vendor/vendor.js">
+<script>document.documentElement.classList.add('loading'); setTimeout(() => document.documentElement.classList.remove('loading'), 45000);</script>
+<script type="module" src="assets/js/main.js" onerror="document.documentElement.classList.remove('loading')"></script>
 </head>
 <body>
+<a class="skip" href="#projects" data-text="bar.skip">Skip to projects</a>
+<canvas id="sea" aria-hidden="true"></canvas>
+<div class="loader" role="status">
+  <svg viewBox="0 0 100 100" aria-hidden="true">
+    <clipPath id="glass"><circle cx="50" cy="50" r="35"/></clipPath>
+    <circle cx="50" cy="50" r="36" fill="#dcebe4"/>
+    <g clip-path="url(#glass)"><g class="fill">
+      <path class="wave far" d="M-60 6q10-7 20 0t20 0 20 0 20 0 20 0 20 0 20 0 20 0 20 0V110H-60Z"/>
+      <path class="wave" d="M-60 9q10-7 20 0t20 0 20 0 20 0 20 0 20 0 20 0 20 0 20 0V110H-60Z"/>
+      <circle class="air" cx="38" cy="86" r="3.4"/><circle class="air" cx="57" cy="86" r="2.4"/><circle class="air" cx="48" cy="86" r="4.4"/><circle class="air" cx="66" cy="86" r="3"/>
+    </g></g>
+    <circle class="ring" cx="50" cy="50" r="41"/><circle class="lip" cx="50" cy="50" r="35.5"/><circle class="lip" cx="50" cy="50" r="46.5"/>
+    <g class="bolts"><circle cx="50" cy="9" r="2.2"/><circle cx="79" cy="21" r="2.2"/><circle cx="91" cy="50" r="2.2"/><circle cx="79" cy="79" r="2.2"/><circle cx="50" cy="91" r="2.2"/><circle cx="21" cy="79" r="2.2"/><circle cx="9" cy="50" r="2.2"/><circle cx="21" cy="21" r="2.2"/></g>
+  </svg>
+  <span data-text="shared.loading">Loading</span>
+  <span class="late" hidden><span data-text="shared.slow">This is taking a while.</span> <a href="#top" target="_blank" rel="noopener" data-text="shared.new-tab">Open it in a new tab</a></span>
+</div>
 
-<header class="site-header">
-  <div class="header-top">
-    <div class="header-logo">WB // Mixtape Vol.1</div>
-    <nav class="header-nav">
-      <a href="#skills">Tracklist</a>
-      <a href="#experience">Liner Notes</a>
-      <a href="#projects">B-Side</a>
-      <a href="#education">Credits</a>
-      <a href="#contact">Contact</a>
-    </nav>
+<header class="bar">
+  <a class="home" href="#top" data-text="bar.name">Will Biloski</a>
+  <nav data-text-aria-label="{hidden.tabs}" aria-label="Sections">
+    <a href="#projects" data-text="bar.projects">Projects</a>
+    <a href="#experience" data-text="bar.experience">Experience</a>
+    <a href="#skills" data-text="bar.skills">Skills</a>
+    <a href="#about" data-text="bar.about">About</a>
+    <a href="#contact" data-text="bar.contact">Contact</a>
+  </nav>
+  <div class="aside">
+    <a class="cv" href="assets/Will-Biloski-Resume.pdf" target="_blank" rel="noopener" data-text="bar.resume">Résumé</a>
+    <button class="still" type="button"><span data-text="shared.pause">Pause motion</span><span data-text="shared.play" hidden>Play motion</span></button>
   </div>
 </header>
 
-<!-- HERO -->
-<section class="hero">
-
-  <!-- VINYL PANEL -->
-  <div class="hero-vinyl-stage">
-    <div class="vinyl-wrap">
-      <!-- tonearm -->
-      <div class="tonearm-wrap">
-        <svg viewBox="0 0 80 160" fill="none" xmlns="http://www.w3.org/2000/svg" width="100%">
-          <circle cx="68" cy="8" r="7" fill="#2a2218" stroke="#4a3e28" stroke-width="1.5"/>
-          <circle cx="68" cy="8" r="3" fill="#c8a84b" opacity="0.7"/>
-          <path d="M64 14 Q40 60 22 140" stroke="#3a3020" stroke-width="3" stroke-linecap="round"/>
-          <path d="M64 14 Q40 60 22 140" stroke="#5a4e30" stroke-width="1" stroke-linecap="round"/>
-          <rect x="14" y="136" width="16" height="8" rx="2" fill="#2a2218" stroke="#4a3e28" stroke-width="1"/>
-          <line x1="22" y1="144" x2="22" y2="152" stroke="#888" stroke-width="1.5"/>
-          <circle cx="22" cy="153" r="1.5" fill="#c8a84b"/>
-        </svg>
+<main>
+  <section id="top" class="surface" data-diver="0.12,0.02,-0.5" data-diver-small="0.12,0,-0.5">
+    <div class="intro">
+      <h1 tabindex="-1" data-text="top.name">Will Biloski</h1>
+      <p class="subject" data-text="top.subject">Information science at Cornell</p>
+      <p data-text="top.intro">So far I’ve worked through 130 years of Ithaca snowfall, 245,955 airfares, and one zebrafish chromosome. I’m looking for data science internships for summer 2027.</p>
+      <div class="acts">
+        <a class="btn" href="#projects" data-text="top.button">See projects</a>
+        <a class="btn quiet" href="assets/Will-Biloski-Resume.pdf" target="_blank" rel="noopener" data-text="top.resume">Résumé (PDF)</a>
       </div>
+    </div>
+    <p class="hint" aria-hidden="true" data-text="top.hint">Scroll to dive</p>
+  </section>
 
-      <!-- vinyl disc -->
-      <div class="vinyl-disc">
-        <div class="vinyl-center-label">
-          <div class="vcl-logo">WB Records</div>
-          <div class="vcl-title">A Mixtape<br>for Recruiters</div>
-          <div class="vcl-artist">Will Biloski</div>
-          <div class="vcl-side">Side A · 33⅓</div>
+  <section id="projects" class="zone deep" aria-labelledby="projects-h" data-diver="-0.06,-0.1,0.3" data-diver-small="0.3,0.12,-0.25">
+    <div class="head">
+      <h2 id="projects-h" tabindex="-1" data-text="projects.heading">Projects</h2>
+      <p data-text="projects.intro">Open a bubble for the findings, a look at the work, and the code.</p>
+    </div>
+    <ul class="bubbles">
+      <li class="b1"><a class="bubble" href="#projects/winters">
+        <svg class="art" viewBox="0 0 240 72" aria-hidden="true"><g stroke-width="1.25"><path d="M2.7 72V38.0"/><path d="M6.3 72V57.0"/><path d="M11.7 72V38.9"/><path d="M15.3 72V38.4"/><path d="M17.1 72V29.4"/><path d="M20.8 72V34.6"/><path d="M22.6 72V46.9"/><path d="M26.2 72V32.9"/><path d="M29.8 72V36.6"/><path d="M37.0 72V33.6"/><path d="M46.0 72V57.8"/><path d="M47.8 72V34.4"/><path d="M49.6 72V51.0"/><path d="M51.4 72V37.0"/><path d="M53.2 72V34.5"/><path d="M55.0 72V46.1"/><path d="M56.8 72V37.3"/><path d="M58.6 72V38.0"/><path d="M60.5 72V40.9"/><path d="M64.1 72V41.1"/><path d="M65.9 72V46.2"/><path d="M67.7 72V29.8"/><path d="M69.5 72V37.8"/><path d="M71.3 72V51.8"/><path d="M73.1 72V41.3"/><path d="M74.9 72V43.1"/><path d="M76.7 72V42.6"/><path d="M78.5 72V43.1"/><path d="M80.3 72V48.1"/><path d="M82.1 72V35.6"/><path d="M83.9 72V36.7"/><path d="M85.7 72V33.1"/><path d="M87.5 72V34.1"/><path d="M89.3 72V37.2"/><path d="M96.5 72V31.8"/><path d="M98.3 72V39.8"/><path d="M100.2 72V40.4"/><path d="M102.0 72V31.5"/><path d="M103.8 72V21.5"/><path d="M105.6 72V34.1"/><path d="M111.0 72V30.8"/><path d="M114.6 72V37.0"/><path d="M116.4 72V6.8"/><path d="M118.2 72V30.2"/><path d="M120.0 72V25.7"/><path d="M121.8 72V16.5"/><path d="M123.6 72V43.5"/><path d="M125.4 72V37.7"/><path d="M127.2 72V34.1"/><path d="M129.0 72V38.8"/><path d="M130.8 72V31.5"/><path d="M132.6 72V40.0"/><path d="M134.4 72V46.2"/><path d="M136.2 72V42.0"/><path d="M138.0 72V15.1"/><path d="M139.8 72V19.1"/><path d="M141.7 72V20.8"/><path d="M143.5 72V45.1"/><path d="M145.3 72V27.8"/><path d="M147.1 72V40.4"/><path d="M148.9 72V28.3"/><path d="M150.7 72V25.0"/><path d="M154.3 72V31.5"/><path d="M157.9 72V42.4"/><path d="M159.7 72V31.6"/><path d="M161.5 72V45.3"/><path d="M163.3 72V29.9"/><path d="M165.1 72V44.0"/><path d="M166.9 72V34.8"/><path d="M168.7 72V34.7"/><path d="M170.5 72V35.3"/><path d="M172.3 72V45.7"/><path d="M174.1 72V33.7"/><path d="M175.9 72V44.7"/><path d="M177.7 72V41.5"/><path d="M181.4 72V6.0"/><path d="M183.2 72V49.0"/><path d="M185.0 72V12.1"/><path d="M186.8 72V43.3"/><path d="M190.4 72V35.8"/><path d="M192.2 72V35.9"/><path d="M194.0 72V24.7"/><path d="M195.8 72V57.7"/><path d="M197.6 72V15.3"/><path d="M199.4 72V30.3"/><path d="M203.0 72V47.5"/><path d="M204.8 72V32.2"/><path d="M208.4 72V39.4"/><path d="M210.2 72V25.8"/><path d="M212.0 72V24.2"/><path d="M213.8 72V56.7"/><path d="M215.6 72V45.2"/><path d="M217.4 72V35.9"/><path d="M219.2 72V34.8"/><path d="M221.1 72V58.5"/><path d="M222.9 72V34.9" class="hot"/><path d="M224.7 72V37.6" class="hot"/><path d="M226.5 72V40.1" class="hot"/><path d="M228.3 72V40.0" class="hot"/><path d="M230.1 72V28.2" class="hot"/><path d="M231.9 72V38.7" class="hot"/><path d="M233.7 72V48.3" class="hot"/><path d="M235.5 72V55.4" class="hot"/><path d="M237.3 72V54.4" class="hot"/><path d="M239.1 72V46.1" class="hot"/></g></svg>
+        <h3 data-text="winters.title">Is Ithaca losing its winters?</h3>
+        <p data-text="winters.teaser">The last ten winters averaged 24% less snow than 1951 to 2000.</p>
+        <span class="more" data-text="shared.open-project">Open project</span></a></li>
+      <li class="b2"><a class="bubble" href="#projects/airfare">
+        <svg class="art" viewBox="0 0 240 72" aria-hidden="true"><path d="M4.0 63.0L11.5 62.2M26.5 65.9L33.9 65.0L41.4 64.0L48.9 64.0L56.4 62.3L63.9 65.9L71.4 67.5L78.8 66.8L86.3 68.5L93.8 68.8L101.3 65.0L108.8 65.6L116.3 62.1L123.7 67.2L131.2 63.3L138.7 59.3L146.2 57.5L153.7 56.5L161.2 55.1L168.6 56.0L176.1 57.5L183.6 57.7L191.1 57.7L198.6 57.2L206.1 67.4L213.5 64.8L221.0 55.4L228.5 55.3L236.0 53.9" stroke-width="1.5" opacity=".6"/><path class="hot" d="M4.0 9.7L11.5 10.5M26.5 23.2L33.9 23.5L41.4 22.9L48.9 24.7L56.4 24.4L63.9 33.1L71.4 37.0L78.8 37.5L86.3 42.0L93.8 44.8L101.3 40.8L108.8 43.5L116.3 40.9L123.7 48.2L131.2 43.5L138.7 39.9L146.2 38.8L153.7 38.5L161.2 37.7L168.6 39.0L176.1 41.8L183.6 43.6L191.1 45.0L198.6 45.6L206.1 58.7L213.5 57.9L221.0 51.6L228.5 53.7L236.0 53.9" stroke-width="3"/></svg>
+        <h3 data-text="airfare.title">U.S. airfare, 1993 to 2024</h3>
+        <p data-text="airfare.teaser">After inflation, the average fare fell about 45%.</p>
+        <span class="more" data-text="shared.open-project">Open project</span></a></li>
+      <li class="b3"><a class="bubble" href="#projects/movies">
+        <svg class="art" viewBox="0 0 240 72" aria-hidden="true"><circle cx="24" cy="12" r="9" class="hotfill"/><circle cx="48" cy="12" r="9" class="hotfill"/><circle cx="72" cy="12" r="9" class="hotfill"/><circle cx="96" cy="12" r="9" class="hotfill"/><circle cx="120" cy="12" r="9" class="hotfill"/><circle cx="144" cy="12" r="9" class="hotfill"/><circle cx="168" cy="12" r="9" class="hotfill"/><circle cx="192" cy="12" r="9" class="hotfill"/><circle cx="216" cy="12" r="9" class="hotfill"/><circle cx="24" cy="36" r="5" class="dim"/><circle cx="48" cy="36" r="5" class="dim"/><circle cx="72" cy="36" r="5" class="dim"/><circle cx="96" cy="36" r="5" class="dim"/><circle cx="120" cy="36" r="5" class="dim"/><circle cx="144" cy="36" r="5" class="dim"/><circle cx="168" cy="36" r="5" class="dim"/><circle cx="192" cy="36" r="5" class="dim"/><circle cx="216" cy="36" r="5" class="dim"/><circle cx="24" cy="60" r="5" class="dim"/><circle cx="48" cy="60" r="5" class="dim"/><circle cx="72" cy="60" r="5" class="dim"/><circle cx="96" cy="60" r="5" class="dim"/><circle cx="120" cy="60" r="5" class="dim"/><circle cx="144" cy="60" r="5" class="dim"/><circle cx="168" cy="60" r="5" class="dim"/></svg>
+        <h3 data-text="movies.title">Video game movies</h3>
+        <p data-text="movies.teaser">Three companies made 9 of 25 films and about 74% of the box office.</p>
+        <span class="more" data-text="shared.open-project">Open project</span></a></li>
+      <li class="b4"><a class="bubble" href="#projects/ski">
+        <svg class="art" viewBox="0 0 240 72" aria-hidden="true"><path d="M4 70 62 34l16 9 42-37 34 30 14-9 68 43" stroke-width="2"/><path class="hot" d="M120 8c-10 12 12 16 0 28s8 16-6 34M154 37c-8 9 10 13 2 21s6 8 0 12M78 44c-10 8 6 12-4 26" stroke-width="2"/><path d="M58 70 116 12" stroke-width="1" stroke-dasharray="1.5 5"/></svg>
+        <h3 data-text="ski.title">Ski conditions app</h3>
+        <p data-text="ski.teaser">Trails, lifts, and a live five-day forecast for Greek Peak.</p>
+        <span class="more" data-text="shared.open-project">Open project</span></a></li>
+      <li class="b5"><a class="bubble" href="#projects/sailing">
+        <svg class="art" viewBox="0 0 240 72" aria-hidden="true"><path class="hot" d="M118 4v44H84C98 36 111 22 118 4ZM124 12c14 10 22 22 26 36h-26Z" stroke-width="2"/><path d="M78 53h84c-4 8-10 12-18 12H94c-8 0-13-4-16-12Z" stroke-width="2"/><path d="M20 66c8-5 16-5 24 0s16 5 24 0M172 66c8-5 16-5 24 0s16 5 24 0" stroke-width="1.5"/></svg>
+        <h3 data-text="sailing.title">Super Sailing</h3>
+        <p data-text="sailing.teaser">A responsive site about boats, technique, and races.</p>
+        <span class="more" data-text="shared.open-project">Open project</span></a></li>
+    </ul>
+  </section>
+
+  <section id="experience" class="zone deep" aria-labelledby="experience-h" data-diver="0,-0.12,-0.3" data-diver-small="0.34,0.12,-0.25">
+    <div class="head right">
+      <h2 id="experience-h" tabindex="-1" data-text="experience.heading">Experience</h2>
+      <p data-text="experience.intro">Two research labs, a student tech organization, and a lot of teaching.</p>
+    </div>
+    <ul class="bubbles jobs">
+      <li class="j1"><a class="bubble" href="#experience/murphy-lab">
+        <h3 data-text="murphy-lab.title">Murphy Lab</h3>
+        <p class="role" data-text="murphy-lab.role">Undergraduate research assistant<br>June 2026 to present</p>
+        <p data-text="murphy-lab.teaser">Found 4,229 copies of a gene family where the standard tool had placed 79.</p>
+        <span class="more" data-text="shared.open-role">Open role</span></a></li>
+      <li class="j2"><a class="bubble" href="#experience/kappa-theta-pi">
+        <h3 data-text="kappa-theta-pi.title">Kappa Theta Pi</h3>
+        <p class="role" data-text="kappa-theta-pi.role">Vice president of brotherhood<br>January 2026 to present</p>
+        <p data-text="kappa-theta-pi.teaser">One of 10 selected from about 150 applicants.</p>
+        <span class="more" data-text="shared.open-role">Open role</span></a></li>
+      <li class="j3"><a class="bubble" href="#experience/merrill-sailing">
+        <h3 data-text="merrill-sailing.title">Merrill Sailing Center</h3>
+        <p class="role" data-text="merrill-sailing.role">Class instructor and head camp counselor<br>March 2024 to present</p>
+        <span class="more" data-text="shared.open-role">Open role</span></a></li>
+      <li class="j4"><a class="bubble" href="#experience/greek-peak">
+        <h3 data-text="greek-peak.title">Greek Peak Adaptive Snowsports</h3>
+        <p class="role" data-text="greek-peak.role">Adaptive ski coach<br>December 2023 to present</p>
+        <span class="more" data-text="shared.open-role">Open role</span></a></li>
+      <li class="j5"><a class="bubble" href="#experience/varner-lab">
+        <h3 data-text="varner-lab.title">Varner Lab</h3>
+        <p class="role" data-text="varner-lab.role">High school research assistant<br>July to September 2023</p>
+        <p data-text="varner-lab.teaser">Modeled cell growth in Julia.</p>
+        <span class="more" data-text="shared.open-role">Open role</span></a></li>
+    </ul>
+  </section>
+
+  <section id="skills" class="zone skills" aria-labelledby="skills-h" data-diver="-0.33,-0.02,0.75" data-diver-small="0.31,0.3,-0.5">
+    <div class="stage">
+      <h2 id="skills-h" tabindex="-1" data-text="skills.heading">Skills</h2>
+      <div class="school" aria-hidden="true"></div>
+      <div class="panel">
+        <div class="picks" role="group" data-text-aria-label="{hidden.skills}" aria-label="Pick a skill">
+          <button type="button" aria-pressed="true" data-text="skills.python">Python</button>
+          <button type="button" aria-pressed="false" data-text="skills.r">R</button>
+          <button type="button" aria-pressed="false" data-text="skills.sql">SQL</button>
+          <button type="button" aria-pressed="false" data-text="skills.julia">Julia</button>
+          <button type="button" aria-pressed="false" data-text="skills.javascript">JavaScript</button>
+          <button type="button" aria-pressed="false" data-text="skills.genomics">Genomics</button>
         </div>
-        <div class="vinyl-hole"></div>
+        <ul class="skillset">
+          <li class="on"><h3 data-text="skills.python">Python</h3><p data-text="skills.python.text">pandas, NumPy, scikit-learn, Matplotlib, seaborn, Beautiful Soup, statsmodels.</p><p class="uses"><span data-text="shared.used">Used for</span> <a href="#projects/airfare" data-text="skills.python.link">Airfare analysis</a></p></li>
+          <li><h3 data-text="skills.r">R</h3><p data-text="skills.r.text">tidyverse (dplyr, ggplot2, tidyr) and Quarto.</p><p class="uses"><span data-text="shared.used">Used for</span> <a href="#projects/winters" data-text="skills.r.link">Ithaca’s winters</a> <a href="#projects/movies" data-text="skills.r.link-2">Video game movies</a></p></li>
+          <li><h3 data-text="skills.sql">SQL</h3><p data-text="skills.sql.text">MySQL, PostgreSQL, DuckDB.</p><p class="uses"><span data-text="shared.used">Used for</span> <a href="#projects/airfare" data-text="skills.sql.link">Quarterly fares in the airfare analysis</a></p></li>
+          <li><h3 data-text="skills.julia">Julia</h3><p data-text="skills.julia.text">DifferentialEquations.jl, GlobalSensitivity.jl, DataFrames.jl.</p><p class="uses"><span data-text="shared.used">Used for</span> <a href="#experience/varner-lab" data-text="skills.julia.link">Cell growth models at the Varner Lab</a></p></li>
+          <li><h3 data-text="skills.javascript">JavaScript</h3><p data-text="skills.javascript.text">React Native and jQuery, with HTML and CSS.</p><p class="uses"><span data-text="shared.used">Used for</span> <a href="#projects/ski" data-text="skills.javascript.link">Ski conditions app</a> <a href="#projects/sailing" data-text="skills.javascript.link-2">Super Sailing</a></p></li>
+          <li><h3 data-text="skills.genomics">Genomics</h3><p data-text="skills.genomics.text">Bash, minimap2, PGGB, BLAST, RepeatMasker.</p><p class="uses"><span data-text="shared.used">Used for</span> <a href="#experience/murphy-lab" data-text="skills.genomics.link">Research at the Murphy Lab</a></p></li>
+        </ul>
+        <p class="also" data-text="skills.also">Also Java, LaTeX, Tableau, Power BI, Excel, Git, Jupyter, RStudio, and VS Code.</p>
       </div>
     </div>
-  </div>
+  </section>
 
-  <!-- RIGHT INFO -->
-  <div class="hero-right">
-    <div>
-      <div class="hero-eyebrow">Now Playing — Side A</div>
-      <div class="hero-title">Will<br><span class="accent">Biloski</span></div>
-      <div class="hero-subtitle">Information Science @ Cornell University<br>data · machine learning · making things work</div>
+  <section id="about" class="zone about" aria-labelledby="about-h" data-when="-0.1,0.3" data-diver="0.35,0,-0.55" data-diver-small="0.36,0.3,-0.4">
+    <figure class="porthole"><img src="assets/img/will-biloski.webp" width="832" height="1169" loading="lazy" data-text-alt="{about.photo}" alt="Will Biloski in a navy suit and purple tie"></figure>
+    <div class="story" data-diver-small="0.85,0.26,1.1">
+      <h2 id="about-h" tabindex="-1" data-text="about.heading">About</h2>
+      <p data-text="about.first">I’m from Ithaca, New York, and I’ve been sailing since I was eight, with summers at the Sakonnet Yacht Club in Rhode Island. That’s why this site starts on a boat.</p>
+      <p data-text="about.second">At Cornell I major in information science with a concentration in data science and a minor in business. Outside class I teach sailing at the Merrill Sailing Center and coach adaptive skiing at Greek Peak.</p>
+      <a class="bubble small" href="#about/education" data-diver-small="0.85,-0.32,1.1"><h3 data-text="education.bubble">Cornell, class of 2028</h3><span class="more" data-text="education.open">See coursework</span></a>
     </div>
+  </section>
 
-    <div class="tracklist-preview">
-      <div class="tracklist-label">Side A — Featured Tracks</div>
-      <div class="track-row playing" onclick="playTrack(this,'Python & pandas')">
-        <span class="track-num">01</span>
-        <span class="track-name">Python & pandas</span>
-        <span class="track-dur">★★★★★</span>
-      </div>
-      <div class="track-row" onclick="playTrack(this,'Machine Learning (feat. scikit-learn)')">
-        <span class="track-num">02</span>
-        <span class="track-name">Machine Learning (feat. scikit-learn)</span>
-        <span class="track-dur">★★★★☆</span>
-      </div>
-      <div class="track-row" onclick="playTrack(this,'R & Statistics')">
-        <span class="track-num">03</span>
-        <span class="track-name">R & Statistics</span>
-        <span class="track-dur">★★★★☆</span>
-      </div>
-      <div class="track-row" onclick="playTrack(this,'Data Viz (ggplot2 remix)')">
-        <span class="track-num">04</span>
-        <span class="track-name">Data Viz (ggplot2 remix)</span>
-        <span class="track-dur">★★★★☆</span>
-      </div>
-      <div class="track-row" onclick="playTrack(this,'SQL Interlude')">
-        <span class="track-num">05</span>
-        <span class="track-name">SQL Interlude</span>
-        <span class="track-dur">★★★★☆</span>
-      </div>
-    </div>
-
-    <div class="hero-meta">
-      <div><div class="meta-label">GPA</div><div class="meta-val">3.3</div></div>
-      <div><div class="meta-label">Languages</div><div class="meta-val">7 tracks</div></div>
-      <div><div class="meta-label">Class</div><div class="meta-val">Cornell '28</div></div>
-      <div><div class="meta-label">Location</div><div class="meta-val">Ithaca, NY</div></div>
-    </div>
-  </div>
-</section>
-
-<!-- SKILLS -->
-<div class="section-bar" id="skills">
-  <span class="section-track-num">A</span>
-  <div class="section-rule"></div>
-  <span class="section-track-title">Full Tracklist</span>
-  <div class="section-rule"></div>
-  <span class="section-side">Technical Skills</span>
-</div>
-
-<div class="tracklist-full">
-  <div class="tl-side">
-    <div class="tl-side-label">Side A — Languages</div>
-    <div class="tl-grid">
-      <div class="tl-track"><span class="tl-num">A1</span><span class="tl-name">Python</span><div class="tl-bar-wrap"><div class="tl-bar" style="width:95%"></div></div></div>
-      <div class="tl-track"><span class="tl-num">A2</span><span class="tl-name">R</span><div class="tl-bar-wrap"><div class="tl-bar" style="width:85%"></div></div></div>
-      <div class="tl-track"><span class="tl-num">A3</span><span class="tl-name">Java</span><div class="tl-bar-wrap"><div class="tl-bar" style="width:80%"></div></div></div>
-      <div class="tl-track"><span class="tl-num">A4</span><span class="tl-name">SQL</span><div class="tl-bar-wrap"><div class="tl-bar" style="width:78%"></div></div></div>
-      <div class="tl-track"><span class="tl-num">A5</span><span class="tl-name">JavaScript</span><div class="tl-bar-wrap"><div class="tl-bar" style="width:70%"></div></div></div>
-      <div class="tl-track"><span class="tl-num">A6</span><span class="tl-name">HTML / CSS</span><div class="tl-bar-wrap"><div class="tl-bar" style="width:72%"></div></div></div>
-      <div class="tl-track"><span class="tl-num">A7</span><span class="tl-name">Julia</span><div class="tl-bar-wrap"><div class="tl-bar" style="width:60%"></div></div></div>
-    </div>
-  </div>
-  <div class="tl-side">
-    <div class="tl-side-label">Side B — Libraries & Tools</div>
-    <div class="tl-grid">
-      <div class="tl-track"><span class="tl-num">B1</span><span class="tl-name">pandas</span><div class="tl-bar-wrap"><div class="tl-bar" style="width:92%"></div></div></div>
-      <div class="tl-track"><span class="tl-num">B2</span><span class="tl-name">NumPy</span><div class="tl-bar-wrap"><div class="tl-bar" style="width:90%"></div></div></div>
-      <div class="tl-track"><span class="tl-num">B3</span><span class="tl-name">scikit-learn</span><div class="tl-bar-wrap"><div class="tl-bar" style="width:85%"></div></div></div>
-      <div class="tl-track"><span class="tl-num">B4</span><span class="tl-name">matplotlib</span><div class="tl-bar-wrap"><div class="tl-bar" style="width:80%"></div></div></div>
-      <div class="tl-track"><span class="tl-num">B5</span><span class="tl-name">seaborn</span><div class="tl-bar-wrap"><div class="tl-bar" style="width:78%"></div></div></div>
-      <div class="tl-track"><span class="tl-num">B6</span><span class="tl-name">dplyr</span><div class="tl-bar-wrap"><div class="tl-bar" style="width:85%"></div></div></div>
-      <div class="tl-track"><span class="tl-num">B7</span><span class="tl-name">ggplot2</span><div class="tl-bar-wrap"><div class="tl-bar" style="width:82%"></div></div></div>
-      <div class="tl-track"><span class="tl-num">B8</span><span class="tl-name">tidyr</span><div class="tl-bar-wrap"><div class="tl-bar" style="width:78%"></div></div></div>
-      <div class="tl-track"><span class="tl-num">B9</span><span class="tl-name">Git</span><div class="tl-bar-wrap"><div class="tl-bar" style="width:80%"></div></div></div>
-      <div class="tl-track"><span class="tl-num">B10</span><span class="tl-name">Jupyter</span><div class="tl-bar-wrap"><div class="tl-bar" style="width:88%"></div></div></div>
-      <div class="tl-track"><span class="tl-num">B11</span><span class="tl-name">RStudio</span><div class="tl-bar-wrap"><div class="tl-bar" style="width:82%"></div></div></div>
-      <div class="tl-track"><span class="tl-num">B12</span><span class="tl-name">Excel</span><div class="tl-bar-wrap"><div class="tl-bar" style="width:75%"></div></div></div>
-    </div>
-  </div>
-</div>
-
-<!-- EXPERIENCE -->
-<div class="section-bar" id="experience">
-  <span class="section-track-num">B</span>
-  <div class="section-rule"></div>
-  <span class="section-track-title">Liner Notes</span>
-  <div class="section-rule"></div>
-  <span class="section-side">Experience</span>
-</div>
-
-<div class="liner-notes">
-  <div class="liner-entry">
-    <div class="liner-side">
-      <div class="liner-track-num">01</div>
-      <div>
-        <div class="liner-role">Member</div>
-        <div class="liner-org">Kappa Theta Pi</div>
-        <div class="liner-date">Jan 2026 – Present</div>
-        <span class="liner-badge stem">STEM</span>
-      </div>
-    </div>
-    <div class="liner-divider"></div>
-    <div class="liner-content">
-      <ul class="liner-bullets">
-        <li>Accepted into new member class of 10 out of ~150 applicants; completed full new member education</li>
-        <li>Competed in hackathons — data analysis, web dev, and ML team projects</li>
-        <li>Community service and fundraisers around Ithaca</li>
+  <section id="contact" class="seabed" aria-labelledby="contact-h" data-diver="0.12,-0.3,-0.55" data-diver-small="0.06,-0.32,-0.3" data-when-small="0.55,0.95">
+    <div class="reach">
+      <h2 id="contact-h" tabindex="-1" data-text="contact.heading">Contact</h2>
+      <p data-text="contact.text">You’ve reached the bottom. Write to me about data science internships for summer 2027, any of these projects, or sailing.</p>
+      <a class="mail" data-text="contact.email" data-text-href="mailto:{contact.email}" href="mailto:wb292@cornell.edu">wb292@cornell.edu</a>
+      <ul class="links">
+        <li><a href="https://www.linkedin.com/in/Will-Biloski" data-text="contact.linkedin">LinkedIn</a></li>
+        <li><a href="https://github.com/WillBiloski" data-text="contact.github">GitHub</a></li>
+        <li><a href="assets/Will-Biloski-Resume.pdf" target="_blank" rel="noopener" data-text="contact.resume">Résumé (PDF)</a></li>
       </ul>
     </div>
-  </div>
-  <div class="liner-entry">
-    <div class="liner-side">
-      <div class="liner-track-num">02</div>
-      <div>
-        <div class="liner-role">Research Assistant</div>
-        <div class="liner-org">Varner Lab · Cornell</div>
-        <div class="liner-date">Jul – Sep 2023</div>
-        <span class="liner-badge stem">Research</span>
-      </div>
-    </div>
-    <div class="liner-divider"></div>
-    <div class="liner-content">
-      <ul class="liner-bullets">
-        <li>Measured and modeled cell responses to D-gluconate levels and impact on protein and mRNA production</li>
-        <li>Built regressions and predictions on cellular responses using Julia data science packages</li>
-      </ul>
-    </div>
-  </div>
-  <div class="liner-entry">
-    <div class="liner-side">
-      <div class="liner-track-num">03</div>
-      <div>
-        <div class="liner-role">Dev Team Member</div>
-        <div class="liner-org">Ithaca High School</div>
-        <div class="liner-date">Sep 2022 – Jun 2024</div>
-        <span class="liner-badge stem">STEM</span>
-      </div>
-    </div>
-    <div class="liner-divider"></div>
-    <div class="liner-content">
-      <ul class="liner-bullets">
-        <li>Led discussions teaching teammates on CS, ML, and emerging tech concepts</li>
-        <li>Competed in programming competitions at UPenn, Cornell, and across the northeast</li>
-      </ul>
-    </div>
-  </div>
-  <div class="liner-entry">
-    <div class="liner-side">
-      <div class="liner-track-num">04</div>
-      <div>
-        <div class="liner-role">Onsite Rep & Mover</div>
-        <div class="liner-org">Big Red Shipping</div>
-        <div class="liner-date">Mar 2024 – Present</div>
-        <span class="liner-badge pro">Pro</span>
-      </div>
-    </div>
-    <div class="liner-divider"></div>
-    <div class="liner-content">
-      <ul class="liner-bullets">
-        <li>Professional customer service ensuring smooth client moving experiences</li>
-        <li>Optimized loading strategies to maximize space and minimize transport time</li>
-      </ul>
-    </div>
-  </div>
-  <div class="liner-entry">
-    <div class="liner-side">
-      <div class="liner-track-num">05</div>
-      <div>
-        <div class="liner-role">Sailing Instructor</div>
-        <div class="liner-org">Merrill Sailing Center</div>
-        <div class="liner-date">Mar 2024 – Sep 2025</div>
-        <span class="liner-badge pro">Pro</span>
-      </div>
-    </div>
-    <div class="liner-divider"></div>
-    <div class="liner-content">
-      <ul class="liner-bullets">
-        <li>Taught Cornell's small boat and keel boat PE sailing classes — students sailed independently afterward</li>
-        <li>Planned summer camp curriculum keeping children engaged with minimal downtime</li>
-      </ul>
-    </div>
-  </div>
-  <div class="liner-entry">
-    <div class="liner-side">
-      <div class="liner-track-num">06</div>
-      <div>
-        <div class="liner-role">Adaptive Ski Coach</div>
-        <div class="liner-org">Greek Peak</div>
-        <div class="liner-date">Winters 2023 – Present</div>
-        <span class="liner-badge vol">Volunteer</span>
-      </div>
-    </div>
-    <div class="liner-divider"></div>
-    <div class="liner-content">
-      <ul class="liner-bullets">
-        <li>Completed rigorous ski coach training plus SafeSport certification</li>
-        <li>Individualized adaptive instruction for children and adults with developmental disabilities, visual/hearing impairments, paraplegia, and amputations</li>
-      </ul>
-    </div>
-  </div>
-</div>
+    <a class="btn up" href="#top" data-text="contact.up">Back to the surface</a>
+  </section>
+</main>
 
-<!-- PROJECT -->
-<div class="section-bar" id="projects">
-  <span class="section-track-num">C</span>
-  <div class="section-rule"></div>
-  <span class="section-track-title">The B-Side</span>
-  <div class="section-rule"></div>
-  <span class="section-side">Featured Project</span>
-</div>
-<div class="bside">
-  <div class="bside-main">
-    <div class="bside-eyebrow">B-Side · Deep Cut · Data Science 2024</div>
-    <div class="bside-title">Flight Fare<br><span>Modeling</span></div>
-    <p class="bside-desc">Scraped millions of rows of flight data using Python packages, then applied regression models and scikit-learn to highlight changes in flight fares seasonally and over time — identifying the key factors that drive price fluctuations.</p>
-    <div class="bside-tags">
-      <span class="btag">Python</span><span class="btag">scikit-learn</span><span class="btag">pandas</span>
-      <span class="btag">Web Scraping</span><span class="btag">Regression Analysis</span><span class="btag">matplotlib</span>
-    </div>
-  </div>
-  <div style="width:1px;background:rgba(200,168,75,0.15)"></div>
-  <div class="bside-aside">
-    <div class="aside-head">Key Riffs</div>
-    <div class="riff"><div class="riff-n">01</div><div class="riff-t">Seasonal patterns mapped across millions of records with strong regression fit</div></div>
-    <div class="riff"><div class="riff-n">02</div><div class="riff-t">Route and timing isolated as the main fare-driving variables</div></div>
-    <div class="riff"><div class="riff-n">03</div><div class="riff-t">Predictive model built to forecast price ranges by route and window</div></div>
-    <div style="margin-top:auto;padding-top:1rem;border-top:1px solid rgba(255,255,255,0.04)">
-      <p style="font-family:var(--mono);font-size:0.68rem;font-style:italic;color:var(--muted)">More tracks in progress via KTP hackathons.</p>
-    </div>
-  </div>
-</div>
+<div class="gauge" aria-hidden="true"><i></i><b>0 ft</b></div>
 
-<!-- EDUCATION -->
-<div class="section-bar" id="education">
-  <span class="section-track-num">D</span>
-  <div class="section-rule"></div>
-  <span class="section-track-title">Credits</span>
-  <div class="section-rule"></div>
-  <span class="section-side">Education</span>
-</div>
-<div class="edu-section">
-  <div class="edu-left">
-    <div class="edu-big-num">3.3</div>
-    <div class="edu-gpa">3.3</div>
-    <div class="edu-gpa-sub">GPA · College of Arts & Sciences</div>
-    <div class="edu-degree">B.A. Information Science<br>Minor in Business</div>
-    <div class="edu-school">Cornell University</div>
-    <div class="edu-grad">Anticipated · May 2028</div>
-  </div>
-  <div style="width:1px;background:rgba(200,168,75,0.15)"></div>
-  <div class="edu-right">
-    <div class="edu-course-head">Recorded At (Coursework)</div>
-    <div class="course-row">Linear Algebra</div>
-    <div class="course-row">Intro Stats for Data Science</div>
-    <div class="course-row">Learning Analytics</div>
-    <div class="course-row">Web Design</div>
-    <div class="course-row">Intro to Data Science</div>
-    <div class="course-row">Object-Oriented Programming & Data Structures</div>
-    <div class="course-row">Data Science Consulting</div>
-    <div class="course-row">Intro to Computing</div>
-  </div>
-</div>
+<!-- Details. Each opens from its bubble and has its own address, such as #projects/winters -->
 
-<!-- CONTACT -->
-<div class="section-bar" id="contact">
-  <span class="section-track-num">E</span>
-  <div class="section-rule"></div>
-  <span class="section-track-title">Get in Touch</span>
-  <div class="section-rule"></div>
-</div>
-<div class="contact-section">
-  <div class="contact-left">
-    <div class="contact-big">Let's<br><span>collab.</span></div>
-    <p class="contact-sub">Open to internships, research, and anything interesting. Drop a line.</p>
-    <a href="mailto:wb292@cornell.edu" class="contact-row">
-      <div><div class="contact-row-label">Email</div><div class="contact-row-val">wb292@cornell.edu</div></div>
-    </a>
-    <a href="tel:6072204422" class="contact-row">
-      <div><div class="contact-row-label">Phone</div><div class="contact-row-val">(607) 220-4422</div></div>
-    </a>
-    <a href="https://linkedin.com/in/Will-Biloski" target="_blank" class="contact-row">
-      <div><div class="contact-row-label">LinkedIn</div><div class="contact-row-val">linkedin.com/in/Will-Biloski</div></div>
-    </a>
-    <div class="contact-row">
-      <div><div class="contact-row-label">Location</div><div class="contact-row-val">Ithaca, New York</div></div>
-    </div>
-  </div>
-  <div style="width:1px;background:rgba(200,168,75,0.15)"></div>
-  <div class="contact-right">
-    <div class="sleeve-note">
-      <p>"From regression models to mountain slopes — same focus, different terrain."</p>
-      <small>— Will Biloski · Cornell University · Class of 2028</small>
-    </div>
-  </div>
-</div>
+<dialog id="projects/winters" aria-labelledby="t-winters"><article>
+  <button class="close" type="button" data-text="shared.close">Close</button>
+  <h2 id="t-winters" tabindex="-1" data-text="winters.title">Is Ithaca losing its winters?</h2>
+  <p class="lead" data-text="winters.summary">A scrolling data story that tests whether Ithaca is getting less snow, using 130 years of daily NOAA weather records.</p>
+  <p class="go"><a class="btn" href="https://williambiloski-ithacawinters.share.connect.posit.cloud" target="_blank" rel="noopener" data-text="winters.button">Read the story</a> <a class="btn quiet" href="https://github.com/WillBiloski/Is-Ithaca-losing-its-winter-data-story" target="_blank" rel="noopener" data-text="shared.code">View the code</a></p>
+  <figure class="live" data-src="https://williambiloski-ithacawinters.share.connect.posit.cloud" data-load="Load the live version here" data-text-data-load="{shared.load}" data-text-data-title="{winters.live}" data-title="Is Ithaca losing its winters? Live story"><img src="assets/img/winters.webp" width="1400" height="892" loading="lazy" data-text-alt="{winters.picture}" alt="Bar chart of total snowfall in Ithaca each winter from 1895 to 2026. The average is 62 inches, and most recent winters fall below it."></figure>
+  <h3 data-text="winters.heading">What I found</h3>
+  <ul data-text="winters.points">
+    <li>The last ten winters averaged 52 inches of snow, 24% less than the 1951 to 2000 average.</li>
+    <li>Each degree (F) of winter warming comes with about 3 inches less snow.</li>
+    <li>Snowfall peaked in the 1960s at a ten-year average of 79 inches. The latest ten-year average is the lowest since 1938.</li>
+  </ul>
+  <h3 data-text="winters.heading-2">How I made it</h3>
+  <p data-text="winters.text">I cleaned more than 48,900 rows in R, left out winters with too many missing days, and drew seven ggplot2 charts. The story is published with Quarto and the closeread extension.</p>
+  <p class="tools" data-text="winters.tools">R, tidyverse, ggplot2, Quarto</p>
+</article></dialog>
 
-<footer>
-  <div class="footer-title">WB // A Mixtape for Recruiters — Vol. 1</div>
-  <div class="footer-sub">recorded in ithaca, new york · spring 2026 · 33⅓ rpm</div>
-</footer>
+<dialog id="projects/airfare" aria-labelledby="t-airfare"><article>
+  <button class="close" type="button" data-text="shared.close">Close</button>
+  <h2 id="t-airfare" tabindex="-1" data-text="airfare.title">U.S. airfare, 1993 to 2024</h2>
+  <p class="lead" data-text="airfare.summary">A team analysis of 245,955 route fare records. Ticket prices went up, but far less than prices overall.</p>
+  <p class="go"><a class="btn" href="https://github.com/RamirezDevOps/us-airfare-trend-analysis/blob/main/project.ipynb" target="_blank" rel="noopener" data-text="airfare.button">Read the notebook</a> <a class="btn quiet" href="https://github.com/RamirezDevOps/us-airfare-trend-analysis" target="_blank" rel="noopener" data-text="shared.code">View the code</a></p>
+  <figure class="chart">
+    <figcaption data-text="airfare.chart">Average U.S. airfare by year</figcaption>
+    <div id="fares" data-text-data-about="{airfare.about}" data-about="Line chart. In 2024 dollars the average fare fell from $462 in 1993 to $255 in 2024. The price paid rose from $213 to $255. Use the left and right arrow keys to read each year."></div>
+    <p class="note" data-text="airfare.note">The source has no fares for 1995.</p>
+    <details><summary data-text="airfare.table">Show the numbers</summary><div class="scroll"><table id="fares-table"><thead><tr><th scope="col" data-text="airfare.year">Year</th><th scope="col" data-text="airfare.paid">Price paid</th><th scope="col" data-text="airfare.real">In 2024 dollars</th></tr></thead><tbody></tbody></table></div></details>
+  </figure>
+  <h3 data-text="airfare.heading">What we found</h3>
+  <ul data-text="airfare.points">
+    <li>Adjusted for inflation, the average fare fell about 45% between 1993 and 2024.</li>
+    <li>Fares ran about 2% higher in the first half of the year than in the second.</li>
+    <li>Distance explains about 30% of the variation in fares.</li>
+  </ul>
+  <h3 data-text="airfare.heading-2">What I did</h3>
+  <p data-text="airfare.text">I wrote the SQL analysis of fares by quarter, and worked with Anderson Ramirez, Cian Llerena, and Sophia Escalante on the cleaning and the regression models.</p>
+  <p class="tools" data-text="airfare.tools">Python, SQL, DuckDB, pandas, scikit-learn, statsmodels, seaborn</p>
+</article></dialog>
 
-<!-- NOW PLAYING BAR -->
-<div class="now-playing">
-  <div class="np-vinyl" id="np-vinyl"></div>
-  <div class="np-info">
-    <div class="np-track" id="np-track">Python & pandas</div>
-    <div class="np-artist">Will Biloski — A Mixtape Vol.1</div>
-  </div>
-  <div class="np-progress">
-    <span class="np-time" id="np-elapsed">0:00</span>
-    <div class="np-bar" id="np-bar">
-      <div class="np-bar-fill" id="np-fill"></div>
-    </div>
-    <span class="np-time" id="np-total">3:42</span>
-  </div>
-  <div class="np-controls">
-    <button class="np-btn" onclick="prevTrack()">|◀</button>
-    <button class="np-btn active" id="play-btn" onclick="togglePlay()">▐▐</button>
-    <button class="np-btn" onclick="nextTrack()">▶|</button>
-  </div>
-</div>
+<dialog id="projects/movies" aria-labelledby="t-movies"><article>
+  <button class="close" type="button" data-text="shared.close">Close</button>
+  <h2 id="t-movies" tabindex="-1" data-text="movies.title">Video game movies</h2>
+  <p class="lead" data-text="movies.summary">An analysis of 240 released and announced video game films: who makes them, what they earn, and who likes them.</p>
+  <p class="go"><a class="btn" href="https://williambiloski-videogameanalysis.share.connect.posit.cloud" target="_blank" rel="noopener" data-text="movies.button">Read the report</a> <a class="btn quiet" href="https://github.com/WillBiloski/Video-game-movie-analysis" target="_blank" rel="noopener" data-text="shared.code">View the code</a></p>
+  <figure class="live tall" data-src="https://williambiloski-videogameanalysis.share.connect.posit.cloud" data-load="Load the live version here" data-text-data-load="{shared.load}" data-text-data-title="{movies.live}" data-title="Video game movies, live report"><img src="assets/img/films.webp" width="1200" height="1500" loading="lazy" data-text-alt="{movies.picture}" alt="Scatter plot of worldwide box office by release year, adjusted for inflation, with a rising trend line. The Super Mario Bros. Movie and A Minecraft Movie are far above the rest."></figure>
+  <h3 data-text="movies.heading">What I found</h3>
+  <ul data-text="movies.points">
+    <li>Nintendo, Sega, and Mojang made 9 of the 25 films from 2019 to 2025 but earned about 74% of the box office.</li>
+    <li>On the films critics and audiences disagreed about most, audiences scored them far higher.</li>
+  </ul>
+  <h3 data-text="movies.heading-2">How I made it</h3>
+  <p data-text="movies.text">I cleaned the data in R, converted yen to dollars, and adjusted earnings for inflation so older films compare fairly.</p>
+  <p class="tools" data-text="movies.tools">R, tidyverse, ggplot2, Quarto</p>
+</article></dialog>
 
-<script>
-const tracks=[
-  {name:'Python & pandas',dur:222},
-  {name:'Machine Learning (feat. scikit-learn)',dur:198},
-  {name:'R & Statistics',dur:215},
-  {name:'Data Viz (ggplot2 remix)',dur:187},
-  {name:'SQL Interlude',dur:143},
-];
-let current=0,elapsed=0,playing=true,timer=null;
-function fmt(s){return Math.floor(s/60)+':'+(s%60<10?'0':'')+s%60}
-function updateBar(){
-  const t=tracks[current];
-  const pct=(elapsed/t.dur)*100;
-  document.getElementById('np-fill').style.width=pct+'%';
-  document.getElementById('np-bar').style.setProperty('--pos',pct+'%');
-  document.getElementById('np-elapsed').textContent=fmt(elapsed);
-  document.getElementById('np-total').textContent=fmt(t.dur);
-  document.getElementById('np-track').textContent=t.name;
-}
-function tick(){
-  if(!playing)return;
-  elapsed++;
-  if(elapsed>tracks[current].dur){elapsed=0;current=(current+1)%tracks.length;}
-  updateBar();
-}
-function startTimer(){timer=setInterval(tick,1000)}
-function stopTimer(){clearInterval(timer)}
-function togglePlay(){
-  playing=!playing;
-  document.getElementById('play-btn').textContent=playing?'▐▐':'▶';
-  document.getElementById('np-vinyl').style.animationPlayState=playing?'running':'paused';
-  document.querySelector('.vinyl-disc').style.animationPlayState=playing?'running':'paused';
-  playing?startTimer():stopTimer();
-}
-function playTrack(el,name){
-  document.querySelectorAll('.track-row').forEach(r=>r.classList.remove('playing'));
-  el.classList.add('playing');
-  const idx=tracks.findIndex(t=>t.name===name);
-  if(idx>=0){current=idx;elapsed=0;updateBar();}
-}
-function nextTrack(){
-  current=(current+1)%tracks.length;elapsed=0;
-  document.querySelectorAll('.track-row').forEach((r,i)=>r.classList.toggle('playing',i===current));
-  updateBar();
-}
-function prevTrack(){
-  current=(current-1+tracks.length)%tracks.length;elapsed=0;
-  document.querySelectorAll('.track-row').forEach((r,i)=>r.classList.toggle('playing',i===current));
-  updateBar();
-}
-startTimer();updateBar();
-</script>
+<dialog id="projects/ski" aria-labelledby="t-ski"><article>
+  <button class="close" type="button" data-text="shared.close">Close</button>
+  <h2 id="t-ski" tabindex="-1" data-text="ski.title">Ski conditions app</h2>
+  <p class="lead" data-text="ski.summary">A phone app for checking Greek Peak before you drive there: which trails and lifts are open, and what the weather is doing.</p>
+  <p class="go"><a class="btn" href="https://github.com/WillBiloski/Cortland-Ski-Conditions" target="_blank" rel="noopener" data-text="shared.code">View the code</a></p>
+  <figure class="phones"><img src="assets/img/ski-weather.webp" width="640" height="1385" loading="lazy" data-text-alt="{ski.picture}" alt="Weather screen: 30 degrees and partly cloudy, with a five-day forecast showing snow Monday through Wednesday"><img src="assets/img/ski-trails.webp" width="640" height="1385" loading="lazy" data-text-alt="{ski.picture-2}" alt="Trail status screen listing beginner trails with day, night, and surface columns"></figure>
+  <h3 data-text="ski.heading">What it does</h3>
+  <ul data-text="ski.points">
+    <li>Lists trail and lift status, with filters for open, groomed, and night trails.</li>
+    <li>Pulls current weather and a five-day forecast from Open-Meteo.</li>
+    <li>Shows the trails on a satellite map.</li>
+  </ul>
+  <p data-text="ski.text">I coach skiing at Greek Peak, but this is my own project. It isn’t made or endorsed by the resort.</p>
+  <p class="tools" data-text="ski.tools">React Native, Expo, JavaScript</p>
+</article></dialog>
+
+<dialog id="projects/sailing" aria-labelledby="t-sailing"><article>
+  <button class="close" type="button" data-text="shared.close">Close</button>
+  <h2 id="t-sailing" tabindex="-1" data-text="sailing.title">Super Sailing</h2>
+  <p class="lead" data-text="sailing.summary">A multi-page guide to sailing: how boats are classified, how to handle them, and the races worth watching.</p>
+  <p class="go"><a class="btn" href="https://github.com/WillBiloski/Sailing-Website" target="_blank" rel="noopener" data-text="shared.code">View the code</a></p>
+  <figure><img src="assets/img/sailing-home.webp" width="1400" height="941" loading="lazy" data-text-alt="{sailing.picture}" alt="Super Sailing home page with a navy header, a photo of a sailboat, and an introduction"></figure>
+  <h3 data-text="sailing.heading">What I built</h3>
+  <ul data-text="sailing.points">
+    <li>Layouts that adapt to phones and desktops.</li>
+    <li>Modal windows and a hamburger menu written with jQuery.</li>
+    <li>Pages tuned for speed with Lighthouse audits.</li>
+  </ul>
+  <figure><img src="assets/img/sailing-races.webp" width="1400" height="941" loading="lazy" data-text-alt="{sailing.picture-2}" alt="Sailing races page from the Super Sailing site"></figure>
+  <p class="tools" data-text="sailing.tools">HTML, CSS, JavaScript, jQuery</p>
+</article></dialog>
+
+<dialog id="experience/murphy-lab" aria-labelledby="t-murphy"><article class="brief">
+  <button class="close" type="button" data-text="shared.close">Close</button>
+  <h2 id="t-murphy" tabindex="-1" data-text="murphy-lab.title">Murphy Lab</h2>
+  <p class="lead" data-text="murphy-lab.summary">Undergraduate research assistant, June 2026 to present<br>Cornell Department of Molecular Biology and Genetics</p>
+  <ul data-text="murphy-lab.points">
+    <li>Compared chromosome 4, about 78 million bases long, between two zebrafish strains using minimap2 alignments and a PGGB pangenome graph.</li>
+    <li>Located 4,229 copies of the mir430 microRNA genes with BLAST. Liftoff, the standard annotation transfer tool, had placed only 79.</li>
+    <li>Profiled the last 5 million bases with RepeatMasker. They are about 68% repeats in both strains, and neither assembly reaches the telomere.</li>
+  </ul>
+  <p class="tools" data-text="murphy-lab.tools">Bash, minimap2, PGGB, BLAST, RepeatMasker</p>
+</article></dialog>
+
+<dialog id="experience/varner-lab" aria-labelledby="t-varner"><article class="brief">
+  <button class="close" type="button" data-text="shared.close">Close</button>
+  <h2 id="t-varner" tabindex="-1" data-text="varner-lab.title">Varner Lab</h2>
+  <p class="lead" data-text="varner-lab.summary">High school research assistant, July to September 2023<br>Cornell Department of Chemical and Biomolecular Engineering</p>
+  <ul data-text="varner-lab.points">
+    <li>Measured and modeled how cells respond to different levels of D-gluconate, and what that does to protein and mRNA production over time.</li>
+    <li>Modeled cell growth and ran sensitivity analyses in Julia.</li>
+    <li>Presented the results to researchers from several labs, showing how higher gluconate levels drove exponential gains in trait expression.</li>
+  </ul>
+  <p class="tools" data-text="varner-lab.tools">Julia, DifferentialEquations.jl, GlobalSensitivity.jl, DataFrames.jl</p>
+</article></dialog>
+
+<dialog id="experience/kappa-theta-pi" aria-labelledby="t-ktp"><article class="brief">
+  <button class="close" type="button" data-text="shared.close">Close</button>
+  <h2 id="t-ktp" tabindex="-1" data-text="kappa-theta-pi.title">Kappa Theta Pi</h2>
+  <p class="lead" data-text="kappa-theta-pi.summary">Vice president of brotherhood, January 2026 to present<br>Professional technical fraternity at Cornell</p>
+  <ul data-text="kappa-theta-pi.points">
+    <li>Selected for a new member class of 10 from about 150 applicants, then completed a curriculum in data science and full-stack development.</li>
+    <li>Manage a budget of more than $5,000 and organize networking, career, and social events.</li>
+    <li>Turned market and financial data into business recommendations on tech consulting work.</li>
+    <li>Co-organized a fundraiser that raised over $1,000, from order forms to staffing the tables.</li>
+  </ul>
+</article></dialog>
+
+<dialog id="experience/merrill-sailing" aria-labelledby="t-merrill"><article class="brief">
+  <button class="close" type="button" data-text="shared.close">Close</button>
+  <h2 id="t-merrill" tabindex="-1" data-text="merrill-sailing.title">Merrill Sailing Center</h2>
+  <p class="lead" data-text="merrill-sailing.summary">Class sailing instructor and head camp counselor, March 2024 to present<br>Ithaca, New York</p>
+  <ul data-text="merrill-sailing.points">
+    <li>Teach Cornell’s small boat and keelboat sailing PE classes.</li>
+    <li>Plan the daily curriculum and on-water activities for children at sailing camp.</li>
+  </ul>
+</article></dialog>
+
+<dialog id="experience/greek-peak" aria-labelledby="t-greek"><article class="brief">
+  <button class="close" type="button" data-text="shared.close">Close</button>
+  <h2 id="t-greek" tabindex="-1" data-text="greek-peak.title">Greek Peak Adaptive Snowsports</h2>
+  <p class="lead" data-text="greek-peak.summary">Adaptive ski coach, December 2023 to present<br>Cortland, New York</p>
+  <ul data-text="greek-peak.points">
+    <li>Teach individualized ski lessons to children, adolescents, and adults with physical and cognitive disabilities.</li>
+    <li>Completed SafeSport and adaptive instructor training.</li>
+  </ul>
+</article></dialog>
+
+<dialog id="about/education" aria-labelledby="t-edu"><article class="brief">
+  <button class="close" type="button" data-text="shared.close">Close</button>
+  <h2 id="t-edu" tabindex="-1" data-text="education.title">Cornell University</h2>
+  <p class="lead" data-text="education.summary">Bachelor of Arts, College of Arts and Sciences<br>August 2024 to May 2028 (expected)</p>
+  <p data-text="education.text">Information science major, data science concentration, business minor. GPA 3.37.</p>
+  <h3 data-text="education.heading">Data and computing courses</h3>
+  <p data-text="education.text-2">Object-Oriented Programming and Data Structures, Introduction to Data Science, Data Science Consulting, Linear Algebra, Intro Stats for Data Science</p>
+  <h3 data-text="education.heading-2">Business courses</h3>
+  <p data-text="education.text-3">Financial Accounting, Finance, Microeconomics, Business Management, Marketing</p>
+</article></dialog>
 </body>
 </html>

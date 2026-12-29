@@ -1,0 +1,234 @@
+// The water itself: colour by depth, the sky and surface, and the haze that
+// every object in the scene fades into.
+import { Mesh, PlaneGeometry, ShaderMaterial, Color, Vector3, Matrix4 } from '../vendor/vendor.js';
+
+// Atlantic green at the top, close to black on the seabed.
+// Each stop is [fraction of total depth, colour].
+export const WATER = [
+  [0.0, '#2f8a78'],
+  [0.1, '#17685b'],
+  [0.38, '#0b4650'],
+  [0.68, '#07273a'],
+  [1.0, '#040f1b'],
+];
+
+export const shared = {
+  uTime: { value: 0 },
+  uCam: { value: new Vector3() },
+  uGlass: { value: 6 },
+  uFloorY: { value: -90 },
+  uWater: { value: WATER.map(([, c]) => new Color(c)) },
+  uLamp: { value: 0 },
+  uLampPos: { value: new Vector3() },
+};
+
+export const seaChunk = /* glsl */ `
+  uniform float uTime;
+  uniform vec3 uCam;
+  uniform float uGlass;
+  uniform float uFloorY;
+  uniform vec3 uWater[5];
+  uniform float uLamp;
+  uniform vec3 uLampPos;
+
+  float hash21(vec2 p) {
+    p = fract(p * vec2(234.34, 435.345));
+    p += dot(p, p + 34.23);
+    return fract(p.x * p.y);
+  }
+  float vnoise(vec2 p) {
+    vec2 i = floor(p), f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(hash21(i), hash21(i + vec2(1, 0)), f.x),
+               mix(hash21(i + vec2(0, 1)), hash21(i + vec2(1, 1)), f.x), f.y);
+  }
+  float fbm(vec2 p) {
+    float a = 0.5, s = 0.0;
+    for (int i = 0; i < 4; i++) { s += a * vnoise(p); p = p * 2.03 + 17.1; a *= 0.5; }
+    return s;
+  }
+  float waterline(float x) {
+    return 0.07 * sin(x * 0.9 + uTime * 0.9) + 0.045 * sin(x * 2.1 - uTime * 1.3) + 0.02 * sin(x * 5.3 + uTime * 2.1);
+  }
+  vec3 waterColor(float y) {
+    float d = clamp(y / uFloorY, 0.0, 1.0);
+    vec3 c = mix(uWater[0], uWater[1], smoothstep(${WATER[0][0].toFixed(2)}, ${WATER[1][0].toFixed(2)}, d));
+    c = mix(c, uWater[2], smoothstep(${WATER[1][0].toFixed(2)}, ${WATER[2][0].toFixed(2)}, d));
+    c = mix(c, uWater[3], smoothstep(${WATER[2][0].toFixed(2)}, ${WATER[3][0].toFixed(2)}, d));
+    return mix(c, uWater[4], smoothstep(${WATER[3][0].toFixed(2)}, ${WATER[4][0].toFixed(2)}, d));
+  }
+  // Haze and colour loss for anything below the surface.
+  vec3 submerge(vec3 col, vec3 wp, float density) {
+    if (wp.y > 0.12) return col;
+    float dist = max(length(wp - uCam) - uGlass - 4.0, 0.0);
+    vec3 tint = mix(vec3(1.0), vec3(0.72, 0.98, 0.92), smoothstep(0.0, 6.0, -wp.y));
+    // Lamplight brings the true colours back.
+    tint = mix(tint, vec3(1.08, 0.98, 0.9), uLamp * exp(-length(wp - uLampPos) * 0.16));
+    return mix(col * tint, waterColor(wp.y), 1.0 - exp(-dist * density));
+  }
+`;
+
+// Makes a built-in material fade into the water.
+export function wet(material, density = 0.075) {
+  material.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, shared);
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vWorldP;')
+      .replace('#include <project_vertex>', `#include <project_vertex>
+        vec4 wpos = vec4(transformed, 1.0);
+        #ifdef USE_INSTANCING
+          wpos = instanceMatrix * wpos;
+        #endif
+        vWorldP = (modelMatrix * wpos).xyz;`);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>\nvarying vec3 vWorldP;\n${seaChunk}`)
+      .replace('#include <opaque_fragment>', `#include <opaque_fragment>
+        gl_FragColor.rgb = submerge(gl_FragColor.rgb, vWorldP, ${density.toFixed(4)});`);
+  };
+  material.customProgramCacheKey = () => `wet${density}`;
+  return material;
+}
+
+export function makeSea() {
+  const uniforms = {
+    ...shared,
+    uInvPV: { value: new Matrix4() },
+    uPV: { value: new Matrix4() },
+    uFwd: { value: new Vector3(0, 0, -1) },
+    uSkyLow: { value: new Color('#f3c79c') },
+    uSkyMid: { value: new Color('#c9cfc4') },
+    uSkyTop: { value: new Color('#6f9ba6') },
+    uSun: { value: new Vector3(-0.42, 0.16, -0.89).normalize() },
+    uBoatX: { value: 2.6 },
+  };
+  const material = new ShaderMaterial({
+    uniforms,
+    depthFunc: 1, // always draw, and still write depth, so the sea hides the hull below it
+    vertexShader: /* glsl */ `
+      varying vec2 vNdc;
+      void main() { vNdc = position.xy; gl_Position = vec4(position.xy, 1.0, 1.0); }
+    `,
+    fragmentShader: /* glsl */ `
+      ${seaChunk}
+      varying vec2 vNdc;
+      uniform mat4 uInvPV, uPV;
+      uniform vec3 uFwd, uSkyLow, uSkyMid, uSkyTop, uSun;
+      uniform float uBoatX;
+
+      vec3 sky(vec3 rd) {
+        float h = max(rd.y, 0.0);
+        vec3 c = mix(uSkyLow, uSkyMid, smoothstep(0.0, 0.16, h));
+        c = mix(c, uSkyTop, smoothstep(0.1, 0.62, h));
+        float s = max(dot(rd, uSun), 0.0);
+        c += vec3(1.0, 0.72, 0.42) * (0.32 * pow(s, 14.0) + 0.7 * pow(s, 420.0));
+        // Long, low cloud bands, thinning towards the top.
+        vec2 q = rd.xz / (h + 0.16);
+        float cl = fbm(vec2(q.x * 0.55 + uTime * 0.006, q.y * 1.7));
+        cl = smoothstep(0.5, 0.82, cl) * smoothstep(0.02, 0.12, h) * (1.0 - smoothstep(0.3, 0.7, h));
+        return mix(c, vec3(1.0, 0.94, 0.86), cl * 0.55);
+      }
+
+      float ripples(vec2 p) {
+        float t = uTime;
+        return vnoise(p * 1.3 + vec2(t * 0.35, t * 0.2)) * 0.6
+             + vnoise(p * 3.1 - vec2(t * 0.4, t * 0.55)) * 0.28
+             + vnoise(p * 7.0 + vec2(-t * 0.9, t * 0.6)) * 0.12;
+      }
+
+      // Bright net of light, used on the underside of the surface.
+      float net(vec2 p) {
+        float a = abs(vnoise(p + uTime * 0.25) - 0.5);
+        float b = abs(vnoise(p * 1.7 - uTime * 0.2 + 9.0) - 0.5);
+        return pow(1.0 - min(a + b, 1.0), 7.0);
+      }
+
+      void writeDepth(vec3 p) {
+        vec4 c = uPV * vec4(p, 1.0);
+        gl_FragDepth = clamp(c.z / c.w * 0.5 + 0.5, 0.0, 1.0);
+      }
+
+      void main() {
+        vec4 far4 = uInvPV * vec4(vNdc, 1.0, 1.0);
+        vec3 rd = normalize(far4.xyz / far4.w - uCam);
+        vec3 pg = uCam + rd * (uGlass / dot(rd, uFwd));
+        float line = waterline(pg.x);
+        float edge = pg.y - line;
+        gl_FragDepth = 1.0;
+        vec3 col;
+
+        if (edge > 0.0) {
+          col = sky(rd);
+          if (rd.y < -0.0004) {
+            float t = -pg.y / rd.y;
+            vec3 hit = pg + rd * t;
+            float e = 0.09;
+            float amp = 1.0 / (1.0 + t * 0.055);
+            float h0 = ripples(hit.xz), hx = ripples(hit.xz + vec2(e, 0)), hz = ripples(hit.xz + vec2(0, e));
+            vec3 n = normalize(vec3((h0 - hx) / e * 0.34 * amp, 1.0, (h0 - hz) / e * 0.34 * amp));
+            vec3 r = reflect(rd, n); r.y = abs(r.y);
+            float fres = 0.04 + 0.96 * pow(1.0 - max(dot(-rd, n), 0.0), 5.0);
+            vec3 body = mix(uWater[1] * 0.62, uWater[0] * 0.9, h0);
+            vec3 surf = mix(body, sky(r) * 0.92, clamp(fres, 0.0, 0.85));
+            surf += vec3(1.0, 0.8, 0.55) * pow(max(dot(r, uSun), 0.0), 220.0) * 1.6;
+            // Shade under the hull, so the boat sits in the water.
+            vec2 b = (hit.xz - vec2(uBoatX, -0.6)) / vec2(3.6, 1.5);
+            surf *= 1.0 - 0.5 * exp(-dot(b, b) * 1.4);
+            float haze = 1.0 - exp(-t * 0.012);
+            col = mix(surf, sky(vec3(rd.x, 0.012, rd.z)), haze * 0.86);
+            writeDepth(hit);
+          }
+          // Soften the waterline where the lens crosses the surface.
+          float px = fwidth(pg.y) * 1.5;
+          col = mix(vec3(0.72, 0.93, 0.83), col, smoothstep(0.0, px * 2.0, edge));
+        } else {
+          float yq = pg.y + rd.y * 9.0;
+          col = waterColor(yq);
+          float depth = -pg.y;
+          // Light shafts leaning away from the sun.
+          float a = pg.x + rd.x * 7.0 - (pg.y + rd.y * 7.0) * 0.32;
+          float rays = vnoise(vec2(a * 0.55 + uTime * 0.05, 3.0)) * vnoise(vec2(a * 1.6 - uTime * 0.08, 8.0));
+          rays = smoothstep(0.16, 0.62, rays);
+          col += vec3(0.55, 0.85, 0.66) * rays * 0.17 * exp(-max(depth - 1.0, 0.0) * 0.07);
+          // Slow drifting murk, so deep water is never a flat gradient.
+          float murk = fbm(vec2(pg.x * 0.22 + rd.x * 2.0, (pg.y + rd.y * 6.0) * 0.16) + vec2(uTime * 0.012, 0.0));
+          col *= 0.84 + murk * 0.36;
+          if (rd.y > 0.0004) {
+            float t = -pg.y / rd.y;
+            vec3 hit = pg + rd * t;
+            float win = smoothstep(0.46, 0.74, rd.y);
+            float lightNet = net(hit.xz * 0.55);
+            vec3 up = mix(uWater[0] * 0.95, vec3(0.78, 0.95, 0.84), win * 0.65) + vec3(0.8, 1.0, 0.85) * lightNet * 0.5;
+            col = mix(col, up, exp(-t * 0.085));
+            writeDepth(hit);
+          }
+          // The bright lip of the waterline.
+          col += vec3(0.75, 0.95, 0.85) * exp(edge * 26.0) * 0.55;
+          col += vec3(0.4, 0.7, 0.55) * exp(edge * 3.2) * 0.14;
+          // Lamp glow in the haze.
+          vec2 lp = pg.xy + rd.xy / max(-rd.z, 0.2) * (pg.z - uLampPos.z);
+          float g = length((lp - uLampPos.xy - vec2(0.0, -0.25)) * vec2(1.0, 0.85));
+          col += vec3(0.78, 0.86, 0.58) * uLamp * (0.13 * exp(-g * 1.05) + 0.035 * exp(-g * 0.45));
+        }
+        col += (hash21(gl_FragCoord.xy + fract(uTime)) - 0.5) / 180.0;
+        gl_FragColor = vec4(col, 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }
+    `,
+  });
+  const mesh = new Mesh(new PlaneGeometry(2, 2), material);
+  mesh.frustumCulled = false;
+  mesh.renderOrder = -10;
+  return mesh;
+}
+
+// The same depth-to-colour curve, for the parts of the page drawn in HTML.
+const stops = WATER.map(([d, c]) => [d, [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16))]);
+export function cssWater(d) {
+  d = Math.min(Math.max(d, 0), 1);
+  let i = 1;
+  while (i < stops.length - 1 && d > stops[i][0]) i++;
+  const [d0, a] = stops[i - 1], [d1, b] = stops[i];
+  const t = Math.min(Math.max((d - d0) / (d1 - d0), 0), 1);
+  return a.map((v, k) => Math.round(v + (b[k] - v) * t));
+}
