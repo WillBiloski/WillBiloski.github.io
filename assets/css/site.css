@@ -223,7 +223,7 @@ main { position: relative; overflow-x: clip; transition: opacity 0.22s; }
 @media (max-height: 600px) and (min-width: 901px) { .skills .stage { margin-left: 27vw; } }
 
 /* About */
-.about { min-height: 150vh; min-height: 150svh; padding-top: 36svh; display: grid; grid-template-columns: minmax(0, 24vw) minmax(0, min(32rem, 43vw)); gap: clamp(2rem, 4vw, 4.5rem); align-items: center; align-content: start; }
+.about { min-height: 130vh; min-height: 130svh; padding-top: 36svh; display: grid; grid-template-columns: minmax(0, 24vw) minmax(0, min(32rem, 43vw)); gap: clamp(2rem, 4vw, 4.5rem); align-items: center; align-content: start; }
 .porthole { position: relative; aspect-ratio: 1; border-radius: 50%; padding: 9.5%; background:
     radial-gradient(closest-side, transparent 80%, rgb(60 32 6 / 0.55) 81.5%, transparent 84%, transparent 96.5%, rgb(60 32 6 / 0.5) 100%),
     conic-gradient(from 200deg, #8a5a22, #f3cf82 12%, #b97f34 24%, #7b4d1c 38%, #d9a24d 52%, #ffe6ab 62%, #a66f2b 76%, #6c4217 90%, #8a5a22);
