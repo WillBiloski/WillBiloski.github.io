@@ -135,7 +135,7 @@ export function createScene(canvas, { small, still }) {
   const L = { W: 1, H: 1, wide: true, max: 1, stops: [] };
   const P = { ...POSES.stand };
   const body = { low: 0, high: 0, x: 0, z: 0, up: 0, head: new Vector3() }, calm = {}; // for the splash
-  const d = { x: 0, y: 0, z: 0, vx: 0, vy: 0, lastX: null, lastY: null, kick: 0, cue: 0, word: '', walk: still ? 1 : 0 };
+  const d = { x: 0, y: 0, z: 0, vx: 0, vy: 0, lastX: null, lastY: null, kick: 0, cue: 0, pump: 0, word: '', walk: still ? 1 : 0 };
   diver.group.rotation.order = 'YXZ';
   let time = 0;
 
@@ -389,6 +389,8 @@ export function createScene(canvas, { small, still }) {
     if (float) { P.rx += Math.sin(time * 1.4) * 0.07 * land; P.sx += Math.sin(time * 1.25) * 0.02 * land; P.hy += Math.sin(time * 0.5) * 0.16 * land; }
     diver.group.rotation.x = roll * TAU;
     diver.group.position.set(d.x, d.y, d.z); diver.group.rotation.y = yaw;
+    // While he is in the water, somebody has to keep the air coming.
+    if (!still) { d.pump += ((s > JUMP.water ? 1 : 0) - d.pump) * Math.min(1, dt * 1.6); if (boat.group.visible) boat.wheels.rotation.z -= dt * 1.7 * d.pump; }
     applyPose(diver.joints, P); diver.fit(still ? 0 : dt, d.vx, d.vy);
     diver.group.updateMatrixWorld(true); boat.group.updateMatrixWorld(true);
 
