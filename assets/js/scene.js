@@ -489,8 +489,9 @@ export function createScene(canvas, { small, still }) {
       const done = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush();
       do await pause(); while (gl.getSyncParameter(done, gl.SYNC_STATUS) === gl.UNSIGNALED);
       gl.deleteSync(done);
-      // Larger helpings when it keeps up, which it does on every visit but the first.
-      i += some.length; n = performance.now() - from < 60 ? n * 2 : 2;
+      // Larger helpings when it keeps up, which it does on every visit but the first. A tab in the background has slow
+      // timers and nobody watching its loader, so there the rest goes in one.
+      i += some.length; n = document.hidden ? list.length : performance.now() - from < 60 ? n * 2 : 2;
     }
     for (const l of lights) l.layers.disable(LAYER);
     for (const o of hidden) o.visible = false;
