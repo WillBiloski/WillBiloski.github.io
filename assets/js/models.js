@@ -1,11 +1,12 @@
 // Everything solid in the scene, modelled in code: the diver, the sloop, and the sea life.
 import {
-  Group, Mesh, BufferGeometry, Float32BufferAttribute, Vector3, Color,
+  Group, Mesh, BufferGeometry, Float32BufferAttribute, Vector3, Matrix4, Color,
   PlaneGeometry, BoxGeometry, CylinderGeometry, CircleGeometry, SphereGeometry, TorusGeometry, LatheGeometry, IcosahedronGeometry, Vector2,
   MeshStandardMaterial, MeshPhysicalMaterial, MeshBasicMaterial, ShaderMaterial, CanvasTexture, SRGBColorSpace,
   AdditiveBlending, DoubleSide, RepeatWrapping,
 } from '../vendor/vendor.js';
 import { makeWreck, makeBed } from './seafloor.js';
+import { makeSuit } from './suit.js';
 import { shared, seaChunk, wet } from './sea.js';
 
 const TAU = Math.PI * 2;
@@ -121,21 +122,29 @@ const mesh = (g, m, p = [0, 0, 0], r = [0, 0, 0], s) => {
 
 /* ---------- the diver ---------- */
 
-export function makeDiver() {
-  const weave = texture(256, 256, (c, w, h) => {
-    c.fillStyle = '#808080'; c.fillRect(0, 0, w, h);
-    for (let y = 0; y < h; y += 4) for (let x = 0; x < w; x += 4) {
-      const v = 128 + (((x + y) / 4) % 2 ? 22 : -22) + (Math.random() - 0.5) * 50;
-      c.fillStyle = `rgb(${v},${v},${v})`; c.fillRect(x, y, 4, 4);
+// Joins every mesh in a group that shares a material, so the lot takes one draw each. `aObj` keeps the place each point had
+// on its own part, for materials whose pattern hangs on it.
+function fuse(group, skip = []) {
+  const kinds = new Map(), all = [], inv = new Matrix4(), m = new Matrix4(), p = new Vector3(); group.updateMatrixWorld(true); inv.copy(group.matrixWorld).invert();
+  const walk = (o) => { if (skip.includes(o)) return; if (o.isMesh) all.push(o); o.children.forEach(walk); }; group.children.forEach(walk);
+  for (const o of all) {
+    if (!kinds.has(o.material)) kinds.set(o.material, { pos: [], nor: [], obj: [], idx: [] });
+    const k = kinds.get(o.material), { position, normal } = o.geometry.attributes, from = k.pos.length / 3; m.multiplyMatrices(inv, o.matrixWorld); const size = p.setFromMatrixColumn(m, 0).length(), turn = m.clone().invert().transpose();
+    for (let i = 0; i < position.count; i++) {
+      p.fromBufferAttribute(position, i); k.obj.push(p.x * size, p.y * size, p.z * size); p.applyMatrix4(m); k.pos.push(p.x, p.y, p.z);
+      p.fromBufferAttribute(normal, i).applyMatrix4(turn.setPosition(0, 0, 0)).normalize(); k.nor.push(p.x, p.y, p.z);
     }
-  }, false);
-  weave.wrapS = weave.wrapT = RepeatWrapping; weave.repeat.set(3, 3);
+    for (const i of o.geometry.index.array) k.idx.push(i + from); o.removeFromParent();
+  }
+  for (const [material, k] of kinds) {
+    const g = new BufferGeometry(); g.setAttribute('position', new Float32BufferAttribute(k.pos, 3)); g.setAttribute('normal', new Float32BufferAttribute(k.nor, 3)); g.setAttribute('aObj', new Float32BufferAttribute(k.obj, 3)); g.setIndex(k.idx); group.add(new Mesh(g, material));
+  }
+}
 
-  const suit = std({ color: '#c0a06a', roughness: 0.92, bumpMap: weave, bumpScale: 0.9 });
-  const rubber = std({ color: '#7d2a1f', roughness: 0.62 });
+export function makeDiver(small) {
   // Copper that has seen some dives: unevenly polished, with a little green where the salt got in.
   const copper = std({ color: '#d27a45', metalness: 1, roughness: 0.3 }, {
-    key: 'copper',
+    key: 'copper', vertexPars: 'attribute vec3 aObj;', at: 'aObj',
     surface: /* glsl */ `
       float wear = grain(vObj * 9.0).w * 0.6 + grain(vObj * 24.0 + 5.0).w * 0.4;
       float patina = smoothstep(0.55, 0.78, grain(vObj * 5.0 + 11.0).w * 0.6 + wear * 0.4) * 0.45;
@@ -144,25 +153,13 @@ export function makeDiver() {
       diffuseColor.rgb = mix(diffuseColor.rgb * (0.88 + wear * 0.24), vec3(0.17, 0.4, 0.31), patina);`,
   });
   const brass = std({ color: '#e2ad4e', metalness: 1, roughness: 0.28 });
-  const lead = std({ color: '#6b7073', metalness: 0.75, roughness: 0.5 });
-  const leather = std({ color: '#5a2f1b', roughness: 0.75 });
-  const rope = std({ color: '#d8c79c', roughness: 1 });
   const glass = std({ color: '#0c1d1f', metalness: 0.15, roughness: 0.06, emissive: new Color('#ffc27a'), emissiveIntensity: 0.05 });
   const lampLens = std({ color: '#fff3d6', roughness: 0.2, emissive: new Color('#ffdf9e'), emissiveIntensity: 0.3 });
 
   const root = new Group();
   const body = new Group(); root.add(body);
 
-  // Torso. The canvas suit billows and creases, so the radius wobbles along its length.
-  const torso = [];
-  for (let i = 0; i <= 22; i++) {
-    const t = i / 22, y = -0.13 + t * 0.7;
-    const base = 0.155 + 0.095 * Math.sin(Math.min(t * 1.25, 1) * Math.PI * 0.62) - Math.max(t - 0.82, 0) * 0.55;
-    const crease = 1 + 0.028 * Math.sin(t * 34) + 0.02 * Math.sin(t * 61 + 1);
-    torso.push({ x: y, h: base * 1.12 * crease, w: base * 0.86 * crease, n: 2.3 });
-  }
   const spine = new Group(); body.add(spine);
-  spine.add(mesh(loft(torso, 26), suit, [0, 0, 0], [0, 0, Math.PI / 2]));
 
   // Copper breastplate, its bolted brass collar, and the neck ring.
   const plate = [
@@ -210,69 +207,15 @@ export function makeDiver() {
   lamp.add(mesh(new CylinderGeometry(0.052, 0.036, 0.1, 22), brass, [0, 0.03, 0.02], [Math.PI / 2, 0, 0]));
   lamp.add(mesh(new CircleGeometry(0.046, 22), lampLens, [0, 0.03, 0.072]));
 
-  // Lead chest weight on ropes, belt and knife.
-  const slab = loft([{ x: -0.1, h: 0.075, w: 0.02, n: 6 }, { x: -0.085, h: 0.088, w: 0.028, n: 6 }, { x: 0.09, h: 0.1, w: 0.028, n: 6 }, { x: 0.105, h: 0.088, w: 0.02, n: 6 }], 24);
-  spine.add(mesh(slab, lead, [0, 0.235, 0.232], [0.05, 0, Math.PI / 2]));
-  spine.add(mesh(slab, lead, [0, 0.235, -0.228], [-0.05, 0, Math.PI / 2]));
-  for (const s of [-1, 1]) {
-    spine.add(mesh(new CylinderGeometry(0.009, 0.009, 0.2, 6), rope, [s * 0.105, 0.39, 0.235], [0.12, 0, s * 0.3]));
-  }
-  spine.add(mesh(new TorusGeometry(0.212, 0.02, 8, 40), leather, [0, 0.02, 0], [Math.PI / 2, 0, 0], [1.06, 0.84, 1.6]));
-  spine.add(mesh(new BoxGeometry(0.06, 0.05, 0.02), brass, [0, 0.02, 0.186]));
-  spine.add(mesh(new CylinderGeometry(0.017, 0.013, 0.2, 10), brass, [0.225, -0.05, 0.05], [0, 0, 0.12]));
-
-  // Limbs hang down from their joints.
-  const limb = (len, r0, r1, creases, puff = 0) => {
-    const st = [];
-    for (let i = 0; i <= 14; i++) {
-      const t = i / 14;
-      const r = (r0 + (r1 - r0) * t + puff * Math.sin(t * Math.PI)) * (1 + 0.04 * Math.sin(t * creases) + 0.02 * Math.sin(t * creases * 2.3));
-      st.push({ x: t * len, h: r, w: r });
-    }
-    return mesh(loft(st, 18), suit, [0, 0, 0], [0, 0, -Math.PI / 2]);
-  };
-
-  const arm = (s) => {
-    const sh = new Group(); sh.position.set(s * 0.25, 0.42, 0);
-    sh.add(limb(0.29, 0.092, 0.078, 22, 0.012));
-    const el = new Group(); el.position.y = -0.28; sh.add(el);
-    sh.add(mesh(new SphereGeometry(0.094, 18, 14), suit)); el.add(mesh(new SphereGeometry(0.081, 18, 14), suit));
-    el.add(limb(0.25, 0.08, 0.06, 24, 0.008));
-    el.add(mesh(new CylinderGeometry(0.063, 0.06, 0.055, 20), rubber, [0, -0.255, 0]));
-    const hand = new Group(); hand.position.y = -0.28; el.add(hand);
-    hand.add(mesh(loft([
-      { x: 0, h: 0.036, w: 0.046 }, { x: 0.05, h: 0.038, w: 0.054 }, { x: 0.1, h: 0.034, w: 0.052 }, { x: 0.145, h: 0.024, w: 0.042 }, { x: 0.165, h: 0.01, w: 0.022 },
-    ], 16), rubber, [0, 0, 0], [0, 0, -Math.PI / 2]));
-    hand.add(mesh(new SphereGeometry(0.022, 12, 10), rubber, [0, -0.06, 0.058], [0.5, 0, 0], [0.9, 2, 0.9]));
-    spine.add(sh);
-    return { sh, el, hand };
-  };
-
-  const leg = (s) => {
-    const hip = new Group(); hip.position.set(s * 0.115, -0.08, 0); body.add(hip);
-    hip.add(limb(0.42, 0.128, 0.104, 24, 0.012));
-    const kn = new Group(); kn.position.y = -0.4; hip.add(kn);
-    // Fill the joints, so a bent limb never opens up.
-    hip.add(mesh(new SphereGeometry(0.134, 20, 16), suit)); kn.add(mesh(new SphereGeometry(0.111, 20, 16), suit, [0, -0.005, 0]));
-    kn.add(limb(0.36, 0.106, 0.088, 26, 0.02));
-    const ankle = new Group(); ankle.position.y = -0.37; kn.add(ankle);
-    ankle.add(mesh(new CylinderGeometry(0.084, 0.09, 0.08, 20), leather, [0, 0, 0]));
-    ankle.add(mesh(loft([
-      { x: -0.105, y: -0.055, h: 0.055, w: 0.055, n: 3 }, { x: -0.07, y: -0.045, h: 0.075, w: 0.078, n: 3 }, { x: 0.05, y: -0.05, h: 0.07, w: 0.08, n: 3 },
-      { x: 0.14, y: -0.065, h: 0.052, w: 0.084, n: 3 }, { x: 0.19, y: -0.07, h: 0.044, w: 0.08, n: 3 },
-    ], 22), leather, [0, 0, 0], [0, -Math.PI / 2, 0]));
-    ankle.add(mesh(loft([
-      { x: 0.15, y: -0.062, h: 0.056, w: 0.09, n: 3 }, { x: 0.2, y: -0.066, h: 0.052, w: 0.086, n: 3 }, { x: 0.24, y: -0.075, h: 0.036, w: 0.066, n: 2.6 }, { x: 0.255, y: -0.08, h: 0.014, w: 0.03 },
-    ], 22), brass, [0, 0, 0], [0, -Math.PI / 2, 0]));
-    ankle.add(mesh(loft([
-      { x: -0.125, y: -0.13, h: 0.022, w: 0.06, n: 5 }, { x: -0.09, y: -0.13, h: 0.026, w: 0.092, n: 5 }, { x: 0.17, y: -0.13, h: 0.026, w: 0.098, n: 5 }, { x: 0.262, y: -0.13, h: 0.022, w: 0.05, n: 4 },
-    ], 22), lead, [0, 0, 0], [0, -Math.PI / 2, 0]));
-    return { hip, kn, ankle };
-  };
+  // Arms and legs are only joints here. The suit is one skin over all of them.
+  const joint = (parent, x, y, z) => { const g = new Group(); g.position.set(x, y, z); parent.add(g); return g; };
+  const arm = (s) => { const sh = joint(spine, s * 0.25, 0.42, 0), el = joint(sh, 0, -0.28, 0); return { sh, el, hand: joint(el, 0, -0.28, 0) }; };
+  const leg = (s) => { const hip = joint(body, s * 0.115, -0.08, 0), kn = joint(hip, 0, -0.4, 0); return { hip, kn, ankle: joint(kn, 0, -0.37, 0) }; };
 
   const L = arm(1), R = arm(-1), LL = leg(1), RL = leg(-1);
   const joints = { root, body, spine, head, L, R, LL, RL };
-  return { group: root, joints, hoseEnd, lamp, lampLens, glass };
+  fuse(lamp); fuse(head, [lamp]); fuse(spine, [head]);
+  return { group: root, joints, hoseEnd, lamp, lampLens, glass, fit: makeSuit(joints, small) };
 }
 
 // Poses are joint angles; the scene blends between them.

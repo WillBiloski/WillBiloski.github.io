@@ -53,7 +53,7 @@ export function createScene(canvas, { small, still }) {
 
   const sea = makeSea(); scene.add(sea);
   const boat = makeBoat(); scene.add(boat.group);
-  const diver = makeDiver(); scene.add(diver.group);
+  const diver = makeDiver(small); scene.add(diver.group);
   const seabed = makeSeabed(0, small); scene.add(seabed);
   const island = makeIsland(small); scene.add(island);
 
@@ -370,7 +370,7 @@ export function createScene(canvas, { small, still }) {
     if (float) { P.rx += Math.sin(time * 1.4) * 0.07 * land; P.sx += Math.sin(time * 1.25) * 0.02 * land; P.hy += Math.sin(time * 0.5) * 0.16 * land; }
     diver.group.rotation.x = roll * TAU;
     diver.group.position.set(d.x, d.y, d.z); diver.group.rotation.y = yaw;
-    applyPose(diver.joints, P);
+    applyPose(diver.joints, P); diver.fit(still ? 0 : dt, d.vx, d.vy);
     diver.group.updateMatrixWorld(true); boat.group.updateMatrixWorld(true);
 
     // Going in: spray above, a rush of bubbles below.
