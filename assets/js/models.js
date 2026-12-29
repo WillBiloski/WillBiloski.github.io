@@ -666,26 +666,26 @@ export function makeSeabed(floorY) {
   for (let i = 0; i < p.count; i++) p.setY(i, H(p.getX(i), p.getZ(i) - 11));
   geo.computeVertexNormals();
   // Soft dark spots where things meet the sand: x, z, radius and strength for each.
-  const spots = new Float32Array(18 * 4), spot = (i, x, z, r, k) => spots.set([x, z, r, k], i * 4);
+  const spots = new Float32Array(18 * 4).fill(1e-3), spot = (i, x, z, r, k) => spots.set([x, z, r, k], i * 4);
   const sand = mesh(geo, std({ color: '#d9c3a0', roughness: 1 }, {
     key: 'sand', uniforms: { uSpots: { value: spots } },
     pars: 'uniform vec4 uSpots[18];',
     surface: /* glsl */ `
       vec2 sp = vWorldP.xz;
       float px = max(length(dFdx(sp)), length(dFdy(sp)));
-      vec4 drift = grain(vec3(sp * 0.7, 1.0)), fine = grain(vec3(sp * 16.0, 2.0)), speck = grain(vec3(sp * 48.0, 3.0));
+      vec4 drift = grain(vec3(sp * 0.7, 1.0)), fine = vec4(0.0, 0.0, 0.0, 0.5), speck = fine;
       // Two ripples for each one in the mesh, with sharper crests and a bit of wander.
       float wave = 2.0 * (sp.y * 7.5 + sin(sp.x * 0.8) * 1.6 + sp.x * 0.6) + drift.w * 5.0;
       float crest = exp(sin(wave) - 1.0), calm = (1.0 - smoothstep(0.1, 0.3, px)) * (0.35 + 0.9 * drift.w);
-      float near = 1.0 - smoothstep(0.02, 0.07, px);
+      float near = 1.0 - smoothstep(0.02, 0.05, px);
+      if (near > 0.0) { fine = grain(vec3(sp * 16.0, 2.0)); speck = grain(vec3(sp * 48.0, 3.0)); }
       vec2 slope = (2.0 * vec2(cos(sp.x * 0.8) * 1.28 + 0.6, 7.5) + drift.xy * 3.5) * cos(wave) * crest * 0.045 * calm
         + (fine.xy * 0.1 + speck.xy * 0.12) * near;
       diffuseColor.rgb *= 0.9 + 0.2 * drift.w + (crest - 0.45) * 0.3 * calm + ((speck.w - 0.5) * 0.24 + (fine.w - 0.5) * 0.05) * near;
       roughnessFactor *= 0.82 + 0.18 * fine.w;
-      for (int i = 0; i < 18; i++) {
-        float d = length(sp - uSpots[i].xy) / max(uSpots[i].z, 0.01);
-        diffuseColor.rgb *= 1.0 - uSpots[i].w * (1.0 - smoothstep(0.4, 1.9, d));
-      }`,
+      float press = 1.0;
+      for (int i = 0; i < 18; i++) press *= 1.0 - uSpots[i].w * (1.0 - smoothstep(0.4, 1.9, length(sp - uSpots[i].xy) / uSpots[i].z));
+      diffuseColor.rgb *= press;`,
     normal: 'normal = normalize(normal - (viewMatrix * vec4(slope.x, 0.0, slope.y, 0.0)).xyz);',
   }), [0, floorY, -11]);
   g.add(sand);
@@ -714,7 +714,8 @@ export function makeSeabed(floorY) {
     pars: 'uniform mat3 normalMatrix;',
     surface: /* glsl */ `
       float fade = 1.0 - smoothstep(0.02, 0.06, max(length(dFdx(vObj)), length(dFdy(vObj))));
-      vec4 big = grain(vObj * 2.1), mid = grain(vObj * 5.7 + 3.0), small = grain(vObj * 19.0 + 7.0);
+      vec4 big = grain(vObj * 2.1), mid = grain(vObj * 5.7 + 3.0), small = vec4(0.0, 0.0, 0.0, 0.5);
+      if (fade > 0.0) small = grain(vObj * 19.0 + 7.0);
       diffuseColor.rgb *= 0.62 + big.w * 0.34 + mid.w * 0.3 + (small.w - 0.5) * 0.3 * fade;
       diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.82, 1.06, 0.88), smoothstep(0.5, 0.75, big.w));
       // Darker towards the sand it sits in.
