@@ -451,6 +451,6 @@ export function createScene(canvas, { small, still }) {
   }
 
   // Builds every shader in the background, so nothing further down stutters the first time it is drawn.
-  const warm = () => renderer.compileAsync(scene, camera);
+  const warm = () => renderer.compileAsync(scene, camera).then(() => school.warm());
   return { resize, aim, update, setStill, trim, warm, renderer, ctx };
 }

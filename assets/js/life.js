@@ -168,6 +168,8 @@ export class SpellingSchool {
   }
   spell(word) { this.word = word; }
   reset() { this.cache.clear(); this.now = null; }
+  // The first word takes far longer to measure than the rest, so do a trial one before anyone gets there.
+  warm() { lettering('Python', this.n, 5, 1.5); }
   shape(word, s) {
     const key = `${word}|${s.w.toFixed(2)}|${s.h.toFixed(2)}`;
     if (!this.cache.has(key)) this.cache.set(key, lettering(word, this.n, s.w, s.h));
