@@ -476,7 +476,8 @@ export function makeBoat() {
 
 export function makeJelly(hue) {
   const g = new Group();
-  const uniforms = { ...shared, uHue: { value: new Color(hue) }, uPhase: { value: Math.random() * TAU } };
+  const uniforms = { ...shared, uHue: { value: new Color(hue) }, uPhase: { value: Math.random() * TAU }, uShow: { value: 1 } };
+  g.userData.show = uniforms.uShow;
   const pulse = /* glsl */ `float beat(float k) { return sin(uTime * 1.7 + uPhase - k * 1.2); }`;
   const bell = [];
   for (let i = 0; i <= 18; i++) { const a = (i / 18) * 1.72; bell.push(new Vector2(Math.sin(a) * 0.5 * (1 - 0.06 * Math.max(0, a - 1.4)), Math.cos(a) * 0.42)); }
@@ -491,14 +492,14 @@ export function makeJelly(hue) {
         vec4 w = modelMatrix * vec4(p, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w;
       }`,
     fragmentShader: /* glsl */ `
-      ${seaChunk} uniform vec3 uHue; varying vec3 vN, vW; varying float vH, vA;
+      ${seaChunk} uniform vec3 uHue; uniform float uShow; varying vec3 vN, vW; varying float vH, vA;
       void main() {
         float rim = pow(1.0 - abs(normalize(vN).z), 1.7);
         float ribs = 0.6 + 0.4 * pow(abs(sin(vA * 8.0)), 6.0);
         float organ = smoothstep(0.42, 0.1, vH) * (0.5 + 0.5 * cos(vA * 4.0)) * 0.55;
         float edge = smoothstep(0.86, 1.0, vH);
         float a = (0.07 + rim * 0.62 + organ + edge * 0.5) * ribs;
-        a *= exp(-max(length(vW - uCam) - 11.0, 0.0) * 0.075);
+        a *= exp(-max(length(vW - uCam) - 11.0, 0.0) * 0.075) * uShow;
         gl_FragColor = vec4(uHue * a, a);
         #include <colorspace_fragment>
       }`,
@@ -533,8 +534,8 @@ export function makeJelly(hue) {
         vK = aK; vec4 w = modelMatrix * vec4(p, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w;
       }`,
     fragmentShader: /* glsl */ `
-      ${seaChunk} uniform vec3 uHue; varying float vK; varying vec3 vW;
-      void main() { float a = (1.0 - vK) * 0.42 * exp(-max(length(vW - uCam) - 11.0, 0.0) * 0.075); gl_FragColor = vec4(uHue * a, a);
+      ${seaChunk} uniform vec3 uHue; uniform float uShow; varying float vK; varying vec3 vW;
+      void main() { float a = uShow * (1.0 - vK) * 0.42 * exp(-max(length(vW - uCam) - 11.0, 0.0) * 0.075); gl_FragColor = vec4(uHue * a, a);
         #include <colorspace_fragment>
       }`,
   })));

@@ -150,6 +150,7 @@ export function makeSea() {
     uPV: { value: new Matrix4() },
     uFwd: { value: new Vector3(0, 0, -1) },
     ...skyUniforms,
+    uWord: { value: new Float32Array(4).fill(1) }, uWordOn: { value: 0 }, // the word the fish spell: its middle and half its size on screen
     uBoatX: { value: 2.6 },
     uMirror: { value: null },
     uMirrorOn: { value: 0 },
@@ -167,7 +168,8 @@ export function makeSea() {
       varying vec2 vNdc;
       uniform mat4 uInvPV, uPV;
       uniform vec3 uFwd;
-      uniform float uBoatX, uMirrorOn;
+      uniform float uBoatX, uMirrorOn, uWordOn;
+      uniform vec4 uWord;
       uniform sampler2D uMirror;
 
       float ripples(vec2 p) {
@@ -271,6 +273,9 @@ export function makeSea() {
           vec2 lp = pg.xy + rd.xy / max(-rd.z, 0.2) * (pg.z - uLampPos.z);
           float g = length((lp - uLampPos.xy - vec2(0.0, -0.25)) * vec2(1.0, 0.85));
           col += vec3(0.78, 0.86, 0.58) * uLamp * (0.13 * exp(-g * 1.05) + 0.035 * exp(-g * 0.45));
+          // Slightly darker water behind a word, with no edge to it.
+          vec2 k = (vNdc - uWord.xy) / uWord.zw;
+          col *= 1.0 - 0.36 * uWordOn * exp(-0.9 * dot(k * k, k * k));
         }
         col += (hash21(gl_FragCoord.xy + fract(uTime)) - 0.5) / 180.0;
         gl_FragColor = vec4(col, 1.0);

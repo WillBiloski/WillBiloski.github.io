@@ -125,7 +125,7 @@ export function createScene(canvas, { small, still }) {
   const splash = new Splash(scene, bubbles.uPx), silt = new Silt(scene, bubbles.uPx);
   scene.add(makePlankton(bubbles.uPx, small ? 260 : 520));
 
-  const ctx = { visW: 1, visH: 1, camZ: 11, camY: 0, floorY: -90, px: 999, py: 999, school: { near: false, active: false, x: 0, y: 0, w: 5, h: 1.5, free: 0 } };
+  const ctx = { visW: 1, visH: 1, camZ: 11, camY: 0, floorY: -90, px: 999, py: 999, school: { near: false, active: false, x: 0, y: 0, w: 5, h: 1.5, free: 0, words: [] }, quiet: { on: 0, x: 0, y: 0, w: 1, h: 1 } };
   const L = { W: 1, H: 1, wide: true, max: 1, stops: [] };
   const P = { ...POSES.stand };
   const d = { x: 0, y: 0, z: 0, vx: 0, vy: 0, lastX: null, lastY: null, inWater: false, kick: 0, cue: 0, word: '', walk: still ? 1 : 0 };
@@ -396,7 +396,7 @@ export function createScene(canvas, { small, still }) {
     diver.lamp.rotation.x = 0.12 + land * 0.42;
     lampLight.intensity = lamp * 60; lampLight.position.copy(shared.uLampPos.value);
     tmp.set(0, -0.15, 5).applyMatrix4(diver.lamp.matrixWorld); lampLight.target.position.copy(tmp); lampLight.target.updateMatrixWorld();
-    passers.light(0.25 + 0.95 * day); school.mat.uniforms.uLight.value = 1.05; giants.light(0.3 + 0.8 * day);
+    passers.light(0.25 + 0.95 * day); giants.light(0.3 + 0.8 * day);
 
     seabed.visible = cam.y - ctx.visH < ctx.floorY + 6;
     if (seabed.visible) [diver.joints.LL, diver.joints.RL].forEach((leg, i) => {
@@ -409,6 +409,12 @@ export function createScene(canvas, { small, still }) {
     lampLight.shadow.intensity = lampShade; lampLight.shadow.needsUpdate = lampShade > 0 && cuts < 2;
     if (inWater && !still) { diver.joints.head.getWorldPosition(tmp); bubbles.breathe(dt, tmp.x - 0.15, tmp.y + 0.15, tmp.z + 0.12, Math.max(0, d.vy)); }
     Object.assign(ctx.school, input.school);
+    // Water around a word is kept clear, and dimmed a little.
+    const q = ctx.quiet, spell = ctx.school, on = spell.active ? 1 : 0;
+    q.on = still ? on : q.on + clamp(on - q.on, -dt * 2, dt * 2.6);
+    if (spell.near) { q.x = spell.x; q.y = spell.y; q.w = spell.w; q.h = spell.h; }
+    sea.material.uniforms.uWordOn.value = q.on; sea.material.uniforms.uWord.value.set([q.x / ctx.visW * 2, q.y / ctx.visH * 2, q.w / ctx.visW * 1.15, q.h / ctx.visH * 1.3]);
+    school.mat.uniforms.uLight.value = 1.05 + 0.5 * q.on;
     passers.update(dt, time, ctx); school.spell(input.word); school.update(dt, time, ctx); giants.update(dt, time, ctx); bubbles.update(dt, time, ctx); splash.update(dt); silt.update(dt);
     // The top of the surface is out of sight once the camera goes under.
     const shine = cuts < 1 && boat.group.visible ? smooth(0.04, 0.3, cam.y) : 0;

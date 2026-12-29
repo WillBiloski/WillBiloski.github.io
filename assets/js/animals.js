@@ -76,7 +76,7 @@ const move = (g, f) => { const p = g.attributes.position; for (let i = 0; i < p.
 // One shader for every fish and whale. Each instance has a position, a heading (yaw, pitch, bend) and its
 // size, phase and how much of it shows. `skin` paints one kind: it can change the colour c, how rough and
 // shaded it is, its bump, and the light it lets through, reflects or gives off.
-export function animal({ key, skin, pars = '', bend = '', back, side, belly, density = 0.09, whale = false, solid = whale || !!bend, uniforms = {} }) {
+export function animal({ key, skin, pars = '', bend = '', back, side, belly, density = 0.09, whale = false, solid = whale || !!bend, wag = 1, uniforms = {} }) {
   const m = new ShaderMaterial({
     side: solid ? FrontSide : DoubleSide, transparent: true,
     uniforms: {
@@ -93,7 +93,7 @@ export function animal({ key, skin, pars = '', bend = '', back, side, belly, den
       float swim(float x) {
         float tail = smoothstep(0.42, -0.52, x);
         ${whale ? 'return sin(x * 5.5 + uTime * 1.3 + iInfo.y) * (0.014 + 0.08 * tail * tail);'
-    : 'return sin(x * 5.5 + uTime * (7.6 + 2.8 * fract(iInfo.y * 3.7)) + iInfo.y) * (0.012 + 0.1 * tail * tail) + iRot.z * tail * tail * 0.4;'}
+    : 'return sin(x * 5.5 + uTime * (7.6 + 2.8 * fract(iInfo.y * 3.7)) + iInfo.y) * (0.012 + 0.1 * tail * tail) * WAG + iRot.z * tail * tail * 0.4;'.replace('WAG', wag.toFixed(2))}
       }
       void main() {
         vec3 p = position, n = normal; vL = position; vPart = uv; vShow = iInfo.z;
@@ -514,7 +514,7 @@ export function fishMaterial(kind) {
 
 // The light version, for the hundreds that spell a word. Everything is painted straight on a simple body.
 export const spellerMaterial = () => animal({
-  key: 'speller', back: '#8fc0b4', side: '#e6f5ec', belly: '#ffffff', density: 0.03,
+  key: 'speller', back: '#8fc0b4', side: '#e6f5ec', belly: '#ffffff', density: 0.022, wag: 0.55,
   skin: /* glsl */ `
     if (vPart.x < 1.5) {
       float h = vPart.y; c = mix(uSide, uBack, smoothstep(0.35, 0.95, h) * 0.8); rough = 0.4;

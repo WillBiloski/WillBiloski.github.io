@@ -10,6 +10,17 @@ import { fishGeometry, fishMaterial, spellerMaterial, whaleGeometry, whaleMateri
 const rand = (a, b) => a + Math.random() * (b - a);
 const TAU = Math.PI * 2;
 
+// How much of an animal to show: all of it in open water, none of it near a word. `w` and `h` are half its size.
+function open(ctx, x, y, z, w = 0, h = w) {
+  const q = ctx.quiet; if (q.on <= 0) return 1;
+  const k = ctx.camZ / (ctx.camZ - z);
+  const gap = Math.max(Math.abs(x * k - q.x) - q.w / 2 - w * k, Math.abs((y - ctx.camY) * k - q.y) - q.h / 2 - h * k);
+  const t = Math.min(1, Math.max(0, (gap - 0.3) / 1.3));
+  return 1 - q.on * (1 - t * t * (3 - 2 * t));
+}
+// Moves towards that at a steady pace, so nothing pops in or out when the page moves quickly.
+const ease = (now, to, dt, ctx) => (ctx.still || now == null ? to : now + Math.max(-dt * 2.4, Math.min(dt * 1.6, to - now)));
+
 /* ---------- instanced fish ---------- */
 
 class Shoal {
@@ -86,7 +97,8 @@ export class Passersby {
         pos[a * 3] = x; pos[a * 3 + 1] = yy; pos[a * 3 + 2] = z;
         // Heading, nose up or down, and the curve of the body through the turn.
         rot[a * 3] = g.dir > 0 ? turn : Math.PI - turn; rot[a * 3 + 1] = Math.max(-0.3, Math.min(0.3, pitch)); rot[a * 3 + 2] = Math.sin(late * wz + q * 1.7) * 0.3 * g.dir;
-        info[a * 3] = f.s; info[a * 3 + 1] = f.p;
+        f.show = ease(f.show, open(ctx, x, yy, z, f.s * 0.5, f.s * 0.2), dt, ctx);
+        info[a * 3] = f.show > 0.004 ? f.s : 0; info[a * 3 + 1] = f.p; info[a * 3 + 2] = f.show;
       }
     }
     for (const s of this.shoals) { s.mesh.geometry.instanceCount = s.used; s.mesh.visible = s.used > 0; if (s.used) s.flush(); }
@@ -98,16 +110,18 @@ export class Passersby {
 
 const sampler = document.createElement('canvas');
 
-// Fits a word to the box and returns fish positions that fill its letters.
+// Fits a word to the box and returns fish positions that fill its letters. Every stretch of ink in a row starts and
+// ends with a fish, and rows line up with the top and bottom of the letters, so the edges come out crisp.
 function lettering(word, n, maxW, maxH) {
   const c = sampler, k = c.getContext('2d', { willReadFrequently: true });
-  const size = 240, gap = size * 0.055, font = `800 ${size}px "Archivo", "Arial Black", sans-serif`;
+  // Short words get more pixels, because their fish are smaller next to the letters.
+  const size = 240 * Math.min(3, Math.max(1, 9 / word.length)), gap = size * 0.06, font = `800 ${size}px "Archivo", "Arial Black", sans-serif`;
   k.font = font;
   const widths = [...word].map((ch) => k.measureText(ch).width);
   const w = Math.ceil(widths.reduce((s, v) => s + v + gap, 0)) + 20;
   // Stretch letters upwards when the box is taller than the word, so long words stay readable on phones.
   const tall = Math.min(1.75, Math.max(1, (maxH / maxW) * (w / size) * 0.8));
-  const h = Math.ceil(size * 1.12 * tall);
+  const h = Math.ceil(size * 1.12 * tall), base = size * 0.86 * tall, cap = k.measureText('H').actualBoundingBoxAscent * tall;
   c.width = w; c.height = h;
   k.font = font; k.textBaseline = 'alphabetic'; k.fillStyle = '#000';
   k.setTransform(1, 0, 0, tall, 0, 0);
@@ -115,17 +129,29 @@ function lettering(word, n, maxW, maxH) {
   [...word].forEach((ch, i) => { k.fillText(ch, at, size * 0.86); at += widths[i] + gap; });
   k.setTransform(1, 0, 0, 1, 0, 0);
   const data = k.getImageData(0, 0, w, h).data;
-  const pick = (s) => {
-    const pts = [], dx = s * 2.05;
-    for (let j = 0, y = s / 2; y < h; y += s, j++) for (let x = (j % 2) * dx * 0.5 + 4; x < w; x += dx) {
-      if (data[((y | 0) * w + (x | 0)) * 4 + 3] > 128) pts.push([x, y]);
+  const fill = (len) => {
+    const pts = [], s = cap / Math.max(3, Math.round(cap / (len * 0.4)));
+    for (let y = base - s * (Math.floor(base / s) - 0.5); y < h; y += s) {
+      const row = (y | 0) * w; let from = -1;
+      for (let x = 0; x <= w; x++) {
+        const ink = x < w && data[(row + x) * 4 + 3] > 128;
+        if (ink && from < 0) from = x;
+        else if (!ink && from >= 0) {
+          const wide = x - from, many = Math.max(1, Math.round(wide / len));
+          if (wide > len * 0.4) for (let i = 0; i < many; i++) pts.push([many === 1 ? from + wide / 2 : from + len / 2 + ((wide - len) * i) / (many - 1), y]);
+          from = -1;
+        }
+      }
     }
     return pts;
   };
-  let lo = 1.5, hi = 60;
-  for (let i = 0; i < 12; i++) { const m = (lo + hi) / 2; pick(m).length > n * 0.94 ? (lo = m) : (hi = m); }
-  const pts = pick(hi), scale = Math.min(maxW / w, maxH / (size * 0.95 * tall));
-  return { size: hi * 2.05 * scale * 1.1, points: pts.map(([x, y]) => [(x - w / 2) * scale, (h * 0.47 - y) * scale]) };
+  // The biggest fish that still fit all the letters, then the closest count to the whole school.
+  let lo = 2, hi = 160;
+  for (let i = 0; i < 12; i++) { const m = (lo + hi) / 2; fill(m).length > n ? (lo = m) : (hi = m); }
+  let len = hi, pts = fill(hi);
+  for (let i = -10; i < 10; i++) { const m = hi * (1 + i * 0.004), p = fill(m); if (p.length <= n && p.length > pts.length) { pts = p; len = m; } }
+  const scale = Math.min(maxW / w, maxH / (size * 0.95 * tall));
+  return { size: len * scale, points: pts.map(([x, y]) => [(x - w / 2) * scale, (h * 0.47 - y) * scale]).sort((a, b) => a[0] - b[0]) };
 }
 
 export class SpellingSchool {
@@ -135,30 +161,42 @@ export class SpellingSchool {
     this.shoal = new Shoal(fishGeometry('menhaden', 0), this.mat, n);
     scene.add(this.shoal.mesh);
     this.f = Array.from({ length: n }, () => ({
-      x: rand(-7, 7), y: rand(-3, 3), z: rand(-4, 0), vx: 0, vy: 0, vz: 0, s: 0.2, yaw: 0, p: rand(0, TAU), r: rand(0.55, 1), w: rand(0.75, 1.25), h: rand(-1, 1),
+      x: rand(-7, 7), y: rand(-3, 3), z: rand(-4, 0), vx: 0, vy: 0, vz: 0, s: 0.2, yaw: 0, p: rand(0, TAU), r: rand(0.55, 1), w: rand(0.8, 1.25), h: rand(-1, 1), slot: -1, side: 1, wait: 0, show: 1,
     }));
-    this.word = null; this.cache = new Map(); this.asleep = false;
+    this.word = null; this.now = null; this.clock = 0; this.turn = 1; this.cache = new Map(); this.asleep = false;
   }
   spell(word) { this.word = word; }
-  reset() { this.cache.clear(); }
+  reset() { this.cache.clear(); this.now = null; }
+  shape(word, s) {
+    const key = `${word}|${s.w.toFixed(2)}|${s.h.toFixed(2)}`;
+    if (!this.cache.has(key)) this.cache.set(key, lettering(word, this.n, s.w, s.h));
+    return this.cache.get(key);
+  }
+  // Gives every place in the letters to a fish already on that side of the word. The few left over leave by the nearest side.
+  assign(shape, fresh) {
+    const order = [...this.f].sort((a, b) => a.x - b.x), extra = order.length - shape.points.length, left = extra >> 1;
+    order.forEach((f, i) => {
+      const k = i - left; f.slot = k >= 0 && k < shape.points.length ? k : -1; f.side = k < 0 ? -1 : 1;
+      f.wait = fresh ? rand(0, 0.3) : rand(0.1, 0.42);
+    });
+    this.clock = 0; this.turn = -this.turn;
+  }
   update(dt, t, ctx) {
-    const { visW, visH, camY, camZ } = ctx, s = ctx.school;
-    const awake = s.near;
-    if (!awake) {
-      if (!this.asleep) { this.shoal.mesh.visible = false; this.asleep = true; }
+    const { visW, visH, camY } = ctx, s = ctx.school;
+    if (!s.near) {
+      if (!this.asleep) { this.shoal.mesh.visible = false; this.asleep = true; this.now = null; }
       return;
     }
     if (this.asleep) {
       this.asleep = false; this.shoal.mesh.visible = true;
-      for (const f of this.f) { f.x = rand(-1, 1) * visW * 0.7; f.y = s.free + rand(-1, 1) * Math.min(1, s.h * 0.3); f.z = rand(-5, -1); f.vx = f.vy = f.vz = 0; }
+      for (const f of this.f) { f.x = rand(-1, 1) * visW * 0.7; f.y = s.free + rand(-1, 1) * Math.min(1, s.h * 0.3); f.z = rand(-5, -1); f.vx = f.vy = f.vz = 0; f.slot = -1; f.show = 1; }
     }
-    const word = s.active ? this.word : null;
-    let shape = null;
-    if (word) {
-      const key = `${word}|${s.w.toFixed(2)}|${s.h.toFixed(2)}`;
-      if (!this.cache.has(key)) this.cache.set(key, lettering(word, this.n, s.w, s.h));
-      shape = this.cache.get(key);
-    }
+    // Work out one word ahead per frame, so a change never has to wait for its letters.
+    const next = s.words.find((q) => !this.cache.has(`${q}|${s.w.toFixed(2)}|${s.h.toFixed(2)}`));
+    if (next && !ctx.still) this.shape(next, s);
+    const word = s.active ? this.word : null, shape = word ? this.shape(word, s) : null;
+    if (shape && (word !== this.now || this.fit !== shape)) this.assign(shape, !this.now || word === this.now);
+    this.now = word; this.fit = shape; this.clock += dt;
     const { pos, rot, info } = this.shoal;
     const step = Math.min(dt, 0.033);
     const px = ctx.px, py = ctx.py - camY;
@@ -167,32 +205,39 @@ export class SpellingSchool {
     this.home = s.y;
     this.f.forEach((f, i) => {
       f.y += carry;
-      let tx, ty, tz, ts, stiff, damp, settled = false;
-      if (shape && i < shape.points.length) {
-        const q = shape.points[i];
-        tx = s.x + q[0] + Math.sin(t * 1.1 + f.p) * 0.018; ty = s.y + q[1] + Math.cos(t * 0.9 + f.p) * 0.012; tz = 0.1 + Math.sin(f.p) * 0.05;
-        ts = shape.size * (0.94 + 0.12 * Math.sin(f.p * 3)); stiff = 15 * f.w; damp = 6.2; settled = true;
+      const q = shape && f.slot >= 0 ? shape.points[f.slot] : null, loose = shape && this.clock < f.wait;
+      let tx, ty, tz, ts, stiff, damp, show = 1;
+      if (q) {
+        tx = s.x + q[0] + Math.sin(t * 1.1 + f.p) * 0.004; ty = s.y + q[1] + Math.cos(t * 0.9 + f.p) * 0.003; tz = 0.1; ts = shape.size; stiff = 44 * f.w; damp = 1.85 * Math.sqrt(stiff);
+      } else if (shape) {
+        // No place in this word: out to the side and gone.
+        tx = s.x + f.side * (s.w * 0.5 + 1.8 + f.r); ty = s.y + f.h * s.h * 0.4; tz = -1.5; ts = 0.2; stiff = 7; damp = 4.4; show = 0;
       } else {
-        // Loose ring, circling the word or the open water.
-        const a = t * 0.42 * f.w + f.p, R = (shape ? s.w * 0.56 : Math.min(visW * 0.3, 3.4)) * f.r + 0.4;
-        tx = (shape ? s.x : 0) + Math.cos(a) * R; ty = (shape ? s.y : s.free) + Math.sin(a * 2 + f.p) * 0.2 + f.h * room; tz = -2.4 + Math.sin(a) * R * 0.5;
-        ts = shape ? 0.2 : 0.27; stiff = 3.4 * f.w; damp = 2.6;
+        // A loose school in open water.
+        const a = t * 0.42 * f.w + f.p, R = Math.min(visW * 0.3, 3.4) * f.r + 0.4;
+        tx = Math.cos(a) * R; ty = s.free + Math.sin(a * 2 + f.p) * 0.2 + f.h * room; tz = -2.4 + Math.sin(a) * R * 0.5; ts = 0.27; stiff = 3.4 * f.w; damp = 2.6;
       }
-      if (ctx.still) { f.x = tx; f.y = ty; f.z = tz; f.s = ts; f.yaw = f.vx = f.vy = f.vz = 0; }
-      f.vx += ((tx - f.x) * stiff - f.vx * damp) * step;
-      f.vy += ((ty - f.y) * stiff - f.vy * damp) * step;
-      f.vz += ((tz - f.z) * stiff - f.vz * damp) * step;
+      if (ctx.still) { f.x = tx; f.y = ty; f.z = tz; f.s = ts; f.show = show; f.yaw = f.vx = f.vy = f.vz = 0; }
+      if (loose) {
+        // Between words the school breaks up and swirls for a moment.
+        const u = (f.x - s.x) / (s.w * 0.5), v = (f.y - s.y) / (s.h * 0.5), go = Math.min(1, step * 9);
+        f.vx += ((-v * 2.3 + Math.cos(f.p * 3) * 0.9) * this.turn - f.vx) * go; f.vy += ((u * 1.5 + Math.sin(f.p * 5) * 0.7) * this.turn - f.vy) * go; f.vz += (Math.sin(f.p * 7) * 1.4 - f.vz) * go;
+      } else {
+        f.vx += ((tx - f.x) * stiff - f.vx * damp) * step;
+        f.vy += ((ty - f.y) * stiff - f.vy * damp) * step;
+        f.vz += ((tz - f.z) * stiff - f.vz * damp) * step;
+      }
       const dx = f.x - px, dy = f.y - py, d = Math.hypot(dx, dy);
-      if (d < 0.75 && d > 0.001) { const k = (0.75 - d) * 46 * step; f.vx += (dx / d) * k; f.vy += (dy / d) * k; }
+      if (d < 0.75 && d > 0.001) { const k = (0.75 - d) * 95 * step; f.vx += (dx / d) * k; f.vy += (dy / d) * k; }
       f.x += f.vx * step; f.y += f.vy * step; f.z += f.vz * step;
-      f.s += (ts - f.s) * Math.min(1, step * 4);
-      const sp = Math.hypot(f.vx, f.vz);
-      const want = settled && sp < 0.75 ? 0 : Math.atan2(-f.vz, f.vx);
-      let da = want - f.yaw; da -= Math.round(da / TAU) * TAU;
-      f.yaw += da * Math.min(1, step * 7);
+      f.s += (ts - f.s) * Math.min(1, step * 7);
+      f.show += Math.max(-step * 1.5, Math.min(step * 3.5, show - f.show));
+      const sp = Math.hypot(f.vx, f.vz), home = q && sp < 0.6 && !loose;
+      let da = (home ? 0 : Math.atan2(-f.vz, f.vx)) - f.yaw; da -= Math.round(da / TAU) * TAU;
+      f.yaw += da * Math.min(1, step * 11);
       pos[i * 3] = f.x; pos[i * 3 + 1] = camY + f.y; pos[i * 3 + 2] = f.z;
-      rot[i * 3] = f.yaw; rot[i * 3 + 1] = settled && sp < 0.75 ? 0 : Math.max(-0.7, Math.min(0.7, Math.atan2(f.vy, sp + 0.4)));
-      info[i * 3] = f.s; info[i * 3 + 1] = f.p;
+      rot[i * 3] = f.yaw; rot[i * 3 + 1] = home ? 0 : Math.max(-0.7, Math.min(0.7, Math.atan2(f.vy, sp + 0.4)));
+      info[i * 3] = f.show > 0.004 ? f.s : 0; info[i * 3 + 1] = f.p; info[i * 3 + 2] = f.show;
     });
     this.shoal.flush();
   }
@@ -216,7 +261,7 @@ export class Giants {
     const shell = turtleGeometry(!small);
     for (const c of this.cast) {
       c.dir = c.kind === 'whale' ? dir : Math.random() < 0.5 ? 1 : -1;
-      if (c.kind === 'turtle') { c.o = new Shoal(shell, turtleMaterial(), 1).mesh; c.o.scale.setScalar(c.size); c.beat = Math.random(); scene.add(c.o); }
+      if (c.kind === 'turtle') { c.shoal = new Shoal(shell, turtleMaterial(), 1); c.o = c.shoal.mesh; c.o.scale.setScalar(c.size); c.beat = Math.random(); scene.add(c.o); }
     }
     const hues = ['#5fe8c4', '#ffa566', '#7fd4ff', '#ff8d9c'];
     this.jellies = Array.from({ length: 13 }, (_, i) => {
@@ -233,24 +278,31 @@ export class Giants {
       else if (c.x == null) c.x = -c.dir * (edge * 0.72 + (c.lag || 0));
       if (near) { c.x += c.dir * c.v * dt; if (c.x * c.dir > edge + 2) c.x = -c.dir * (edge + 4 + (c.lag || 0)); }
       const yy = near ? y + Math.sin(t * 0.3 + c.d * 40) * 0.35 : 1e4, x = c.x ?? 0;
+      c.show = near ? ease(c.show, c.o ? open(ctx, x, yy, c.z, 0.8, 0.45) : open(ctx, x, yy, c.z, c.size * 0.5, c.size * 0.11), dt, ctx) : null;
+      const seen = near && c.show > 0.004;
       if (c.o) {
         // Each stroke lifts and pushes the body, then it sinks a little through the glide.
         const k = t / 4.6 + c.beat, push = beat(k - 0.1), nod = beat(k - 0.02);
-        c.o.visible = near; c.o.position.set(x + c.dir * push * -0.05, yy - push * 0.07, c.z);
+        c.o.visible = seen; c.shoal.info[2] = c.show; if (seen) c.shoal.flush();
+        c.o.position.set(x + c.dir * push * -0.05, yy - push * 0.07, c.z);
         c.o.rotation.set(0.32, c.dir > 0 ? -0.22 : Math.PI + 0.22, 0.05 - nod * 0.07);
         c.o.material.uniforms.uStroke.value = k;
       } else {
         const w = this.whales[c.i];
-        w.mesh.visible = near;
-        w.pos.set([x, yy, c.z]); w.rot.set([c.dir > 0 ? 0.12 : Math.PI - 0.12, Math.sin(t * 0.28) * 0.05, 0]); w.info.set([c.size, c.i * 1.4, 1]);
-        if (near) w.flush();
+        w.mesh.visible = seen;
+        w.pos.set([x, yy, c.z]); w.rot.set([c.dir > 0 ? 0.12 : Math.PI - 0.12, Math.sin(t * 0.28) * 0.05, 0]); w.info.set([c.size, c.i * 1.4, c.show ?? 1]);
+        if (seen) w.flush();
       }
     }
     for (const j of this.jellies) {
       const y = j.d * ctx.floorY;
-      j.o.visible = Math.abs(y - ctx.camY) < ctx.visH * 1.2;
-      if (j.o.visible) {
+      const near = Math.abs(y - ctx.camY) < ctx.visH * 1.2;
+      j.o.visible = near;
+      if (!near) j.show = null;
+      else {
         j.o.position.set(j.fx * ctx.visW * (1 - j.z / ctx.camZ) + Math.sin(t * 0.12 + j.p) * 0.6, y + Math.sin(t * 0.24 + j.p) * 0.55, j.z);
+        j.show = ease(j.show, open(ctx, j.o.position.x, j.o.position.y - j.o.scale.x * 0.8, j.z, j.o.scale.x * 0.6, j.o.scale.x * 1.4), dt, ctx);
+        j.o.userData.show.value = j.show; j.o.visible = j.show > 0.004;
         j.o.rotation.set(Math.sin(t * 0.3 + j.p) * 0.16, 0, Math.cos(t * 0.26 + j.p) * 0.2);
       }
     }

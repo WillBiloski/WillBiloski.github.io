@@ -274,7 +274,7 @@ mm.add('(prefers-reduced-motion: no-preference)', () => {
 
 /* ---------- pointer ---------- */
 
-const input = { x: 9, y: 9, word: '', school: { near: false, active: false, x: 0, y: 0, w: 5, h: 1.5, free: 0 } };
+const input = { x: 9, y: 9, word: '', school: { near: false, active: false, x: 0, y: 0, w: 5, h: 1.5, free: 0, words: picks.map((b) => b.textContent) } };
 addEventListener('pointermove', (e) => { if (e.pointerType === 'touch') return; input.x = (e.clientX / layout.W) * 2 - 1; input.y = 1 - (e.clientY / layout.H) * 2; }, { passive: true });
 document.addEventListener('pointerleave', () => { input.x = input.y = 9; });
 
