@@ -25,7 +25,7 @@ Will Biloski
 **Line under your name** ([see it](http://127.0.0.1:8820/?show=top.subject))
 
 ```top.subject
-Information science at Cornell
+Information science at Cornell, class of 2028
 ```
 
 **Introduction** ([see it](http://127.0.0.1:8820/?show=top.intro))
@@ -785,10 +785,10 @@ Bachelor of Arts, College of Arts and Sciences
 August 2024 to May 2028 (expected)
 ```
 
-**Major, minor, and GPA** ([see it](http://127.0.0.1:8820/?show=education.text))
+**Major and minor** ([see it](http://127.0.0.1:8820/?show=education.text))
 
 ```education.text
-Information science major, data science concentration, business minor. GPA 3.37.
+Information science major, data science concentration, business minor.
 ```
 
 **First heading** ([see it](http://127.0.0.1:8820/?show=education.heading))
@@ -870,7 +870,7 @@ Open project
 **Link in every job bubble** ([see it](http://127.0.0.1:8820/?show=shared.open-role))
 
 ```shared.open-role
-Open role
+See what I did
 ```
 
 **Code button in every project** ([see it](http://127.0.0.1:8820/?show=shared.code))
