@@ -226,12 +226,68 @@ class Strays {
   }
 }
 
+// A few that swim right through the word, in ones, twos and threes: in front of the letters or behind them, and sometimes
+// once around a letter on the way. Never many at a time, so the word stays easy to read.
+class Crossers {
+  constructor(small) {
+    this.parties = (small ? [2] : [3, 2]).map((most, i) => ({ most, n: 0, on: false, wait: i * 4, way: Math.random() < 0.5 ? -1 : 1, u: 0, word: null }));
+    this.f = this.parties.flatMap((g) => Array.from({ length: g.most }, (_, j) => ({
+      g, late: j * (small ? rand(0.36, 0.5) : rand(0.48, 0.62)), up: j ? (j % 2 ? 1 : -1) * rand(0.09, 0.15) : 0, size: small ? rand(0.17, 0.21) : rand(0.24, 0.31), p: rand(0, TAU), show: 0, tone: rand(0.66, 0.76), beat: rand(0, BEAT), rate: rand(6, 8.5),
+    })));
+    this.n = this.f.length; this.swim = new Wary(this.n, MANNERS.strays); this.at = [0, 0, 0];
+  }
+  // Picks a way through: which side from, how high, in front or behind, and whether to circle a letter.
+  start(g, s, shape, word, ctx) {
+    let low = 9, high = -9; for (const b of shape.boxes) { low = Math.min(low, b[1]); high = Math.max(high, b[3]); }
+    const tall = (high - low) * s.w, b = shape.boxes[(Math.random() * shape.boxes.length) | 0], round = Math.random() < 0.5;
+    g.on = true; g.word = word; g.u = 0; g.way = -g.way; g.n = 1 + ((Math.random() * g.most) | 0); g.p = rand(0, TAU); g.v = rand(0.72, 0.98);
+    g.side = ctx.visW / 2 + 0.4; g.y = low * s.w + tall * rand(0.25, 0.75); g.lean = tall * rand(-0.22, 0.22); g.wide = s.w; g.mid = s.x;
+    g.z = round || Math.random() < 0.5 ? 0.42 : -0.35;
+    g.cx = s.x + ((b[0] + b[2]) / 2) * s.w; g.r = round ? Math.min(0.75, Math.max(0.36, ((b[2] - b[0]) / 2) * s.w + 0.1)) : 0;
+    g.far = g.side * 2 + TAU * g.r;
+  }
+  // Where a party is after swimming this far: across and up as seen on the screen, and how deep.
+  track(g, u, s, ctx) {
+    const to = g.cx * g.way + g.side, a = g.r ? Math.min(TAU, Math.max(0, (u - to) / g.r)) : 0;
+    const x = g.way * (u - a * g.r - g.side + Math.sin(a) * g.r), q = Math.max(-0.6, Math.min(0.6, (x - g.mid) / g.wide));
+    const y = g.y + g.lean * q * 2 + Math.sin(x * 1.3 + g.p) * 0.07;
+    // Behind the diver, whichever side of the letters it was on.
+    const d = Math.hypot(Math.max(0, Math.abs(x - ctx.diver.x) - 0.95), Math.max(0, Math.abs(y + s.y - ctx.diver.y) - 1.35));
+    this.at[0] = x; this.at[1] = y; this.at[2] = g.z - g.r * (1 - Math.cos(a)); this.at[2] += (Math.min(this.at[2], -1.5) - this.at[2]) * (1 - soft(d / 1.6));
+    return this.at;
+  }
+  update(dt, t, ctx, s, shape, word, ready, shoal, from) {
+    const { swim } = this;
+    if (!ctx.still) for (const g of this.parties) {
+      if (g.on) { g.u += dt * g.v * (1 + 0.2 * Math.sin(t * 0.9 + g.p)); if (g.u > g.far + 1.2) { g.on = false; g.wait = rand(1.5, 4.5); } }
+      else if (shape && ready && (g.wait -= dt) < 0) this.start(g, s, shape, word, ctx);
+    }
+    swim.begin(ctx.pointer, ctx.camZ, 0);
+    this.f.forEach((f, i) => {
+      const { g } = f, j = i - this.f.findIndex((q) => q.g === g), a = from + i, { pos, rot, info } = shoal;
+      // Paused, they wait where they are, unless the word has changed under them.
+      const show = g.on && j < g.n && shape && (!ctx.still || word === g.word) ? 1 : 0;
+      f.show = ctx.still ? show : f.show + Math.max(-dt * 2.5, Math.min(dt * 2.5, show - f.show));
+      if (f.show < 0.004 || !g.on) { f.show = 0; info[a * 4] = 0; if (swim.state[i]) swim.forget(i); return; }
+      const u = g.u - f.late; let [x, y, z] = this.track(g, u + 0.05, s, ctx); const X = x, Y = y, Z = z; [x, y, z] = this.track(g, u, s, ctx);
+      const k = 1 - z / ctx.camZ, own = Math.sin(t * 0.7 + f.p) * 0.03, turn = g.r && Math.abs(z - g.z) > 0.01 ? (g.v / g.r) * -0.07 : 0;
+      let yaw = Math.atan2(z - Z, X - x), nose = Math.max(-0.35, Math.min(0.35, Math.atan2(Y - y, Math.hypot(X - x, Z - z)))), bend = turn * g.way, work = 1;
+      x *= k; y = (s.y + y + f.up + own) * k; z += f.up * 0.6;
+      if (!ctx.still && swim.follow(i, x, y, z, yaw, nose, g.v, dt)) { x = swim.x[i]; y = swim.y[i]; z = swim.z[i]; yaw = swim.yaw[i]; nose = swim.pitch[i]; bend = swim.bend(i); work = swim.effort(i, g.v); }
+      f.beat = (f.beat + dt * f.rate * work) % BEAT;
+      pos[a * 3] = x; pos[a * 3 + 1] = ctx.camY + y; pos[a * 3 + 2] = z;
+      rot[a * 3] = yaw; rot[a * 3 + 1] = nose; rot[a * 3 + 2] = bend;
+      info[a * 4] = f.size; info[a * 4 + 1] = f.beat; info[a * 4 + 2] = f.show; info[a * 4 + 3] = f.tone;
+    });
+  }
+}
+
 export class SpellingSchool {
   constructor(scene, small) {
     const n = (this.n = small ? 1000 : 1300), vary = (this.vary = small ? 0.45 : 1);
     this.mat = spellerMaterial();
-    this.strays = new Strays(small); this.wary = new Wary(n, MANNERS.letters);
-    this.shoal = new Shoal(fishGeometry('menhaden', 0), this.mat, n + this.strays.n);
+    this.strays = new Strays(small); this.crossers = new Crossers(small); this.wary = new Wary(n, MANNERS.letters);
+    this.shoal = new Shoal(fishGeometry('menhaden', 0), this.mat, n + this.strays.n + this.crossers.n);
     scene.add(this.shoal.mesh);
     this.f = Array.from({ length: n }, () => ({
       x: rand(-7, 7), y: rand(-3, 3), z: rand(-4, 0), vx: 0, vy: 0, vz: 0, s: 0.2, yaw: 0, pitch: 0, p: rand(0, TAU), r: rand(0.55, 1), w: rand(0.8, 1.25), h: rand(-1, 1), slot: -1, side: 1, wait: 0, show: 1,
@@ -291,7 +347,7 @@ export class SpellingSchool {
     }
     if (this.asleep) {
       this.asleep = false; this.shoal.mesh.visible = true;
-      for (const f of this.f) { f.x = rand(-1, 1) * visW * 0.7; f.y = s.free + rand(-1, 1) * Math.min(1, s.h * 0.3); f.z = rand(-5, -1); f.vx = f.vy = f.vz = 0; f.slot = -1; f.show = 1; }
+      for (const f of this.f) { f.x = rand(-1, 1) * visW * 0.7; f.z = rand(-5, -1); f.y = s.free * (1 - f.z / ctx.camZ) + rand(-1, 1) * Math.min(1, s.h * 0.3); f.vx = f.vy = f.vz = 0; f.slot = -1; f.show = 1; }
     }
     const word = s.active ? this.word : null, shape = word ? this.shape(word) : null;
     if (shape && (word !== this.now || this.fit !== shape)) this.assign(shape, !this.now || word === this.now);
@@ -323,7 +379,9 @@ export class SpellingSchool {
       } else {
         // A loose school in open water.
         const a = t * 0.42 * f.w + f.p, R = Math.min(visW * 0.3, 3.4) * f.r + 0.4;
-        tx = Math.cos(a) * R; ty = s.free + Math.sin(a * 2 + f.p) * 0.2 + f.h * room; tz = -2.4 + Math.sin(a) * R * 0.5; ts = 0.27; stiff = 3.4 * f.w; damp = 2.6;
+        tx = Math.cos(a) * R; tz = -2.4 + Math.sin(a) * R * 0.5; ts = 0.27;
+        // Further back than the word, so lower or higher to match, or they would drift over the heading.
+        ty = s.free * (1 - tz / ctx.camZ) + Math.sin(a * 2 + f.p) * 0.2 + f.h * room; stiff = 3.4 * f.w; damp = 2.6;
       }
       if (ctx.still) { f.x = tx; f.y = ty; f.z = tz; f.s = ts; f.show = show; f.yaw = face; f.pitch = tilt; f.vx = f.vy = f.vz = 0; }
       if (loose) {
@@ -352,6 +410,7 @@ export class SpellingSchool {
       info[i * 4] = f.show > 0.004 ? f.s : 0; info[i * 4 + 1] = f.beat; info[i * 4 + 2] = f.show; info[i * 4 + 3] = f.tone + swell * 0.1;
     });
     this.strays.update(step, t, ctx, s, shape, word, this.shoal, this.n);
+    this.crossers.update(step, t, ctx, s, shape, word, this.clock > 1.4, this.shoal, this.n + this.strays.n);
     this.shoal.flush();
   }
 }
