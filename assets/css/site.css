@@ -193,6 +193,7 @@ main { position: relative; overflow-x: clip; transition: opacity 0.22s; }
 .j3 { grid-area: 2 / 1 / auto / 6; margin-top: 3rem; }
 .j4 { grid-area: 3 / 8 / auto / 13; justify-self: end; margin: -5rem 2vw 0 0; }
 .j5 { grid-area: 3 / 1 / auto / 6; margin: 3.5rem 0 0 3vw; }
+.j6 { grid-area: 4 / 8 / auto / 13; justify-self: end; margin-top: -5rem; }
 
 /* Skills. With the ocean running, one skill shows at a time and fish spell it. */
 .skills .stage { padding: 22svh 0 24svh; }

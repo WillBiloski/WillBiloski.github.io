@@ -531,7 +531,7 @@ Experience
 **Line under the heading** ([see it](http://127.0.0.1:8820/?show=experience.intro))
 
 ```experience.intro
-Two research labs, a student tech organization, and a lot of teaching.
+Two research labs, a student tech organization, a moving crew, and a lot of teaching.
 ```
 
 ### Murphy Lab
@@ -611,6 +611,41 @@ Professional technical fraternity at Cornell
 - Built the interactive membership tree on the club’s website, which covers 70 members, and tested it on PostgreSQL in Docker.
 - Co-organized a fundraiser that raised over $1,000. I planned it in Excel and ran the order forms.
 - Selected for a class of 10 from 150 applicants, then trained in data science and web development.
+```
+
+### Student Agencies Inc.
+
+**Name, in the bubble and the details** ([see it](http://127.0.0.1:8820/?show=student-agencies.title))
+
+```student-agencies.title
+Student Agencies Inc.
+```
+
+**Role and dates in the bubble** ([see it](http://127.0.0.1:8820/?show=student-agencies.role))
+
+```student-agencies.role
+Crew lead
+August 2025 to present
+```
+
+**Line in the bubble** ([see it](http://127.0.0.1:8820/?show=student-agencies.teaser))
+
+```student-agencies.teaser
+Led 400+ pickups and deliveries without losing an item.
+```
+
+**Role, dates, and place in the details** ([see it](http://127.0.0.1:8820/?show=student-agencies.summary))
+
+```student-agencies.summary
+Crew lead, August 2025 to present
+Ithaca, New York
+```
+
+**Bullet points** ([see it](http://127.0.0.1:8820/?show=student-agencies.points))
+
+```student-agencies.points
+- Led crews of up to 10 through more than 400 pickup and delivery appointments for over 250 Cornell students, with no items lost or misplaced.
+- Ran more than 50 local and interstate moves of up to 1,500 miles, bringing in $80,000 in revenue and more than 20 five-star reviews.
 ```
 
 ### Merrill Sailing Center
