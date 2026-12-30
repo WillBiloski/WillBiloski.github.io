@@ -227,7 +227,7 @@ U.S. Airfare Trend Analysis
 **Line in the bubble** ([see it](http://127.0.0.1:8820/?show=airfare.teaser))
 
 ```airfare.teaser
-After inflation, the average fare fell about 45% from 1993 to 2024.
+Since 1993, real fares have fallen about 45%.
 ```
 
 **Opening lines of the details** ([see it](http://127.0.0.1:8820/?show=airfare.summary))
@@ -485,7 +485,7 @@ Learn the Ropes
 **Line in the bubble** ([see it](http://127.0.0.1:8820/?show=sailing.teaser))
 
 ```sailing.teaser
-A four-page beginner’s guide to sailing, built to load fast on a phone.
+A four-page beginner’s guide to sailing.
 ```
 
 **Opening lines of the details** ([see it](http://127.0.0.1:8820/?show=sailing.summary))
@@ -594,7 +594,7 @@ January 2026 to present
 **Line in the bubble** ([see it](http://127.0.0.1:8820/?show=kappa-theta-pi.teaser))
 
 ```kappa-theta-pi.teaser
-Planned 12 events and built the club’s interactive membership tree.
+Ran 12 events and built the membership tree.
 ```
 
 **Role, dates, and place in the details** ([see it](http://127.0.0.1:8820/?show=kappa-theta-pi.summary))
@@ -690,7 +690,7 @@ July to September 2023
 **Line in the bubble** ([see it](http://127.0.0.1:8820/?show=varner-lab.teaser))
 
 ```varner-lab.teaser
-Got a published Julia model running again and reproduced its results.
+Repaired a published Julia model.
 ```
 
 **Role, dates, and place in the details** ([see it](http://127.0.0.1:8820/?show=varner-lab.summary))
@@ -761,7 +761,7 @@ Ithaca’s winters
 **R: second button** ([see it](http://127.0.0.1:8820/?show=skills.r.link-2))
 
 ```skills.r.link-2
-Video game movie analysis
+Video game movies
 ```
 
 **SQL: button, and the word the fish spell** ([see it](http://127.0.0.1:8820/?show=skills.sql))
@@ -852,7 +852,6 @@ Used for
 
 ```skills.also
 Also Java, LaTeX, Tableau, Power BI, Excel, PowerPoint, Git, Docker, Jupyter, RStudio, VS Code, Lighthouse, and Claude Code.
-Methods: linear regression, hypothesis testing, time-series smoothing, data cleaning, and data visualization.
 ```
 
 ## About
@@ -930,6 +929,18 @@ Business courses
 
 ```education.text-3
 Financial Accounting, Finance, Microeconomics, Business Management, Marketing
+```
+
+**Third heading** ([see it](http://127.0.0.1:8820/?show=education.heading-3))
+
+```education.heading-3
+Methods
+```
+
+**Paragraph** ([see it](http://127.0.0.1:8820/?show=education.text-4))
+
+```education.text-4
+Linear regression, hypothesis testing, time-series smoothing, data cleaning, data visualization
 ```
 
 ## Contact
