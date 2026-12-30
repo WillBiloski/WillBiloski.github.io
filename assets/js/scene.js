@@ -485,7 +485,7 @@ export function createScene(canvas, { small, still }) {
     if (mirror.target) {
       // Whatever the water reflects is drawn to a picture as well, with shaders of its own.
       renderer.setRenderTarget(mirror.target);
-      for (const g of [boat.group, diver.group, hose, island]) renderer.compile(g, mirror.cam, scene);
+      scene.traverse((o) => { if (o.isMesh && o.layers.isEnabled(mirror.layer)) renderer.compile(o, mirror.cam, scene); });
       renderer.setRenderTarget(null);
     }
     // The letters get worked out meanwhile.
