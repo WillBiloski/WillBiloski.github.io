@@ -900,13 +900,13 @@ About
 **First paragraph** ([see it](http://127.0.0.1:8820/?show=about.first))
 
 ```about.first
-I’m from Ithaca, New York, and I’ve been sailing since I was eight, with summers at the Sakonnet Yacht Club in Rhode Island. That’s why this site starts on a boat.
+I am from Ithaca, New York, currently majoring in Information Science with a concentration in data science and a minor in business while at Cornell University.
 ```
 
 **Second paragraph** ([see it](http://127.0.0.1:8820/?show=about.second))
 
 ```about.second
-At Cornell I major in information science with a concentration in data science and a minor in business. Outside class I’ve taught sailing at the Merrill Sailing Center and coached adaptive skiing at Greek Peak.
+In my free time I love skiing, sailing, diving, and other outdoor activities. I have shared these passions with others through various teaching roles at Greek Peak and the Merrill Family Sailing Center.
 ```
 
 ### Education
