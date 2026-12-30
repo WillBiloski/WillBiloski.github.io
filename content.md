@@ -110,12 +110,12 @@ Projects
 Open a bubble for the findings, a look at the work, and the code.
 ```
 
-### Is Ithaca losing its winters?
+### Is Ithaca Losing Its Winters?
 
 **Title, in the bubble and the details** ([see it](http://127.0.0.1:8820/?show=winters.title))
 
 ```winters.title
-Is Ithaca losing its winters?
+Is Ithaca Losing Its Winters?
 ```
 
 **Line in the bubble** ([see it](http://127.0.0.1:8820/?show=winters.teaser))
@@ -207,33 +207,33 @@ How I made it
 **Paragraph** ([see it](http://127.0.0.1:8820/?show=winters.text))
 
 ```winters.text
-I cleaned more than 48,900 rows in R, left out winters with too many missing days, and drew seven ggplot2 charts. The story is published with Quarto and the closeread extension.
+I cleaned more than 48,900 rows of daily records in R, left out winters with too many missing days, and drew seven ggplot2 charts. It’s published as an interactive scrolling story with Quarto and the closeread extension.
 ```
 
 **Tools** ([see it](http://127.0.0.1:8820/?show=winters.tools))
 
 ```winters.tools
-R, tidyverse, ggplot2, Quarto
+R, tidyverse, ggplot2, Quarto, closeread
 ```
 
-### U.S. airfare
+### U.S. Airfare Trend Analysis
 
 **Title, in the bubble and the details** ([see it](http://127.0.0.1:8820/?show=airfare.title))
 
 ```airfare.title
-U.S. airfare, 1993 to 2024
+U.S. Airfare Trend Analysis
 ```
 
 **Line in the bubble** ([see it](http://127.0.0.1:8820/?show=airfare.teaser))
 
 ```airfare.teaser
-After inflation, the average fare fell about 45%.
+After inflation, the average fare fell about 45% from 1993 to 2024.
 ```
 
 **Opening lines of the details** ([see it](http://127.0.0.1:8820/?show=airfare.summary))
 
 ```airfare.summary
-A team analysis of 245,955 route fare records. Ticket prices went up, but far less than prices overall.
+A team analysis of 245,955 U.S. route fare records from 1993 to 2024. Ticket prices went up, but far less than prices overall.
 ```
 
 **Main button** ([see it](http://127.0.0.1:8820/?show=airfare.button))
@@ -301,7 +301,7 @@ What I did
 **Paragraph** ([see it](http://127.0.0.1:8820/?show=airfare.text))
 
 ```airfare.text
-I wrote the SQL analysis of fares by quarter, and worked with Anderson Ramirez, Cian Llerena, and Sophia Escalante on the cleaning and the regression models.
+I wrote the DuckDB SQL analysis of fares by quarter and charted the result in seaborn. Our team of four, with Anderson Ramirez, Cian Llerena, and Sophia Escalante, cleaned the data and built the regression models.
 ```
 
 **Tools** ([see it](http://127.0.0.1:8820/?show=airfare.tools))
@@ -310,12 +310,12 @@ I wrote the SQL analysis of fares by quarter, and worked with Anderson Ramirez, 
 Python, SQL, DuckDB, pandas, scikit-learn, statsmodels, seaborn
 ```
 
-### Video game movies
+### Video Game Movie Analysis
 
 **Title, in the bubble and the details** ([see it](http://127.0.0.1:8820/?show=movies.title))
 
 ```movies.title
-Video game movies
+Video Game Movie Analysis
 ```
 
 **Line in the bubble** ([see it](http://127.0.0.1:8820/?show=movies.teaser))
@@ -405,8 +405,9 @@ What I found
 **First bullet points** ([see it](http://127.0.0.1:8820/?show=movies.points))
 
 ```movies.points
-- Nintendo, Sega, and Mojang made 9 of the 25 films from 2019 to 2025 but earned about 74% of the box office.
-- On the films critics and audiences disagreed about most, audiences scored them far higher.
+- Nintendo, Sega, and Mojang made 9 of the 25 films from 2019 to 2025 but earned about 74% of the genre’s box office.
+- Of the 51 films rated by both, audiences scored every one higher than critics did, by 50 points out of 100 on average.
+- Earnings have climbed since the first live-action film flopped in 1993, even after adjusting for inflation.
 ```
 
 **Second heading** ([see it](http://127.0.0.1:8820/?show=movies.heading-2))
@@ -418,7 +419,7 @@ How I made it
 **Paragraph** ([see it](http://127.0.0.1:8820/?show=movies.text))
 
 ```movies.text
-I cleaned the data in R, converted yen to dollars, and adjusted earnings for inflation so older films compare fairly.
+I cleaned data on 240 released and announced films in R, converted yen to dollars, and adjusted earnings for inflation so older films compare fairly. To compare ratings, I turned audiences’ CinemaScore letter grades into numbers and set them against Rotten Tomatoes.
 ```
 
 **Tools** ([see it](http://127.0.0.1:8820/?show=movies.tools))
@@ -464,7 +465,7 @@ What it does
 **Paragraph** ([see it](http://127.0.0.1:8820/?show=ski.text))
 
 ```ski.text
-I coach skiing at Greek Peak, but this is my own project. It isn’t made or endorsed by the resort.
+I coached adaptive skiing at Greek Peak, but this is my own project. It isn’t made or endorsed by the resort.
 ```
 
 **Tools** ([see it](http://127.0.0.1:8820/?show=ski.tools))
@@ -473,24 +474,30 @@ I coach skiing at Greek Peak, but this is my own project. It isn’t made or end
 React Native, Expo, JavaScript
 ```
 
-### Super Sailing
+### Learn the Ropes
 
 **Title, in the bubble and the details** ([see it](http://127.0.0.1:8820/?show=sailing.title))
 
 ```sailing.title
-Super Sailing
+Learn the Ropes
 ```
 
 **Line in the bubble** ([see it](http://127.0.0.1:8820/?show=sailing.teaser))
 
 ```sailing.teaser
-A responsive site about boats, technique, and races.
+A four-page beginner’s guide to sailing, built to load fast on a phone.
 ```
 
 **Opening lines of the details** ([see it](http://127.0.0.1:8820/?show=sailing.summary))
 
 ```sailing.summary
-A multi-page guide to sailing: how boats are classified, how to handle them, and the races worth watching.
+A responsive four-page site that teaches beginners about boat types, races, and sailing techniques.
+```
+
+**Main button** ([see it](http://127.0.0.1:8820/?show=sailing.button))
+
+```sailing.button
+Visit the site
 ```
 
 **First heading** ([see it](http://127.0.0.1:8820/?show=sailing.heading))
@@ -502,15 +509,15 @@ What I built
 **First bullet points** ([see it](http://127.0.0.1:8820/?show=sailing.points))
 
 ```sailing.points
-- Layouts that adapt to phones and desktops.
-- Modal windows and a hamburger menu written with jQuery.
-- Pages tuned for speed with Lighthouse audits.
+- Built four pages that adapt to phones and desktops, with a menu that collapses on small screens.
+- Wrote the jQuery for that menu and for three pop-up windows that explain more about a picture.
+- Cut the images from 22.6 MB to 1.8 MB with WebP and lazy loading. That raised the mobile Lighthouse performance score to 98 or higher on every page.
 ```
 
 **Tools** ([see it](http://127.0.0.1:8820/?show=sailing.tools))
 
 ```sailing.tools
-HTML, CSS, JavaScript, jQuery
+HTML, CSS, JavaScript, jQuery, Lighthouse
 ```
 
 ## Experience
@@ -545,7 +552,7 @@ June 2026 to present
 **Line in the bubble** ([see it](http://127.0.0.1:8820/?show=murphy-lab.teaser))
 
 ```murphy-lab.teaser
-Found 4,229 copies of a gene family where the standard tool had placed 79.
+Found 4,229 real gene matches where an annotation tool had reported 79.
 ```
 
 **Role, dates, and place in the details** ([see it](http://127.0.0.1:8820/?show=murphy-lab.summary))
@@ -559,8 +566,8 @@ Cornell Department of Molecular Biology and Genetics
 
 ```murphy-lab.points
 - Compared chromosome 4, about 78 million bases long, between two zebrafish strains using minimap2 alignments and a PGGB pangenome graph.
-- Located 4,229 copies of the mir430 microRNA genes with BLAST. Liftoff, the standard annotation transfer tool, had placed only 79.
-- Profiled the last 5 million bases with RepeatMasker. They are about 68% repeats in both strains, and neither assembly reaches the telomere.
+- Checked an annotation tool’s output with BLAST. It found 4,229 real matches for the mir430 microRNA genes, where the tool, Liftoff, had reported 79.
+- Audited how complete the data is across the last 5 million bases, and flagged that both reference assemblies are cut short: neither one reaches the end of the chromosome.
 ```
 
 **Tools** ([see it](http://127.0.0.1:8820/?show=murphy-lab.tools))
@@ -587,7 +594,7 @@ January 2026 to present
 **Line in the bubble** ([see it](http://127.0.0.1:8820/?show=kappa-theta-pi.teaser))
 
 ```kappa-theta-pi.teaser
-One of 10 selected from about 150 applicants.
+Planned 12 events and built the club’s interactive membership tree.
 ```
 
 **Role, dates, and place in the details** ([see it](http://127.0.0.1:8820/?show=kappa-theta-pi.summary))
@@ -600,10 +607,10 @@ Professional technical fraternity at Cornell
 **Bullet points** ([see it](http://127.0.0.1:8820/?show=kappa-theta-pi.points))
 
 ```kappa-theta-pi.points
-- Selected for a new member class of 10 from about 150 applicants, then completed a curriculum in data science and full-stack development.
-- Manage a budget of more than $5,000 and organize networking, career, and social events.
-- Turned market and financial data into business recommendations on tech consulting work.
-- Co-organized a fundraiser that raised over $1,000, from order forms to staffing the tables.
+- Planned 12 events on a budget of more than $5,000, with turnout around 80%.
+- Built the interactive membership tree on the club’s website, which covers 70 members, and tested it on PostgreSQL in Docker.
+- Co-organized a fundraiser that raised over $1,000. I planned it in Excel and ran the order forms.
+- Selected for a class of 10 from 150 applicants, then trained in data science and web development.
 ```
 
 ### Merrill Sailing Center
@@ -618,21 +625,21 @@ Merrill Sailing Center
 
 ```merrill-sailing.role
 Class instructor and head camp counselor
-March 2024 to present
+March 2024 to September 2026
 ```
 
 **Role, dates, and place in the details** ([see it](http://127.0.0.1:8820/?show=merrill-sailing.summary))
 
 ```merrill-sailing.summary
-Class sailing instructor and head camp counselor, March 2024 to present
+Class sailing instructor and head camp counselor, March 2024 to September 2026
 Ithaca, New York
 ```
 
 **Bullet points** ([see it](http://127.0.0.1:8820/?show=merrill-sailing.points))
 
 ```merrill-sailing.points
-- Teach Cornell’s small boat and keelboat sailing PE classes.
-- Plan the daily curriculum and on-water activities for children at sailing camp.
+- Led 4 counselors at a sailing camp for 20 kids aged 7 to 16, and planned each day’s curriculum and time on the water.
+- Taught small boat and keelboat sailing to Cornell PE classes of 25 students.
 ```
 
 ### Greek Peak Adaptive Snowsports
@@ -647,21 +654,22 @@ Greek Peak Adaptive Snowsports
 
 ```greek-peak.role
 Adaptive ski coach
-December 2023 to present
+December 2023 to February 2026
 ```
 
 **Role, dates, and place in the details** ([see it](http://127.0.0.1:8820/?show=greek-peak.summary))
 
 ```greek-peak.summary
-Adaptive ski coach, December 2023 to present
+Adaptive ski coach, December 2023 to February 2026
 Cortland, New York
 ```
 
 **Bullet points** ([see it](http://127.0.0.1:8820/?show=greek-peak.points))
 
 ```greek-peak.points
-- Teach individualized ski lessons to children, adolescents, and adults with physical and cognitive disabilities.
-- Completed SafeSport and adaptive instructor training.
+- Led 3-person teams teaching skiers aged 7 to 70 with physical and cognitive disabilities.
+- Ran four lessons a week, each with a plan built for that student.
+- Completed SafeSport and adaptive instructor training first.
 ```
 
 ### Varner Lab
@@ -682,7 +690,7 @@ July to September 2023
 **Line in the bubble** ([see it](http://127.0.0.1:8820/?show=varner-lab.teaser))
 
 ```varner-lab.teaser
-Modeled cell growth in Julia.
+Got a published Julia model running again and reproduced its results.
 ```
 
 **Role, dates, and place in the details** ([see it](http://127.0.0.1:8820/?show=varner-lab.summary))
@@ -695,9 +703,9 @@ Cornell Department of Chemical and Biomolecular Engineering
 **Bullet points** ([see it](http://127.0.0.1:8820/?show=varner-lab.points))
 
 ```varner-lab.points
-- Measured and modeled how cells respond to different levels of D-gluconate, and what that does to protein and mRNA production over time.
-- Modeled cell growth and ran sensitivity analyses in Julia.
-- Presented the results to researchers from several labs, showing how higher gluconate levels drove exponential gains in trait expression.
+- Debugged a published Julia model that no longer ran, fixing broken dependencies, file paths, and calls to a solver whose API had changed.
+- Reproduced the published results, then ran a global sensitivity analysis across 28 parameters to see which ones matter most.
+- Presented the findings to researchers from several labs, turning the model’s output into a clear story about dose and response.
 ```
 
 **Tools** ([see it](http://127.0.0.1:8820/?show=varner-lab.tools))
@@ -741,7 +749,7 @@ R
 **R: description** ([see it](http://127.0.0.1:8820/?show=skills.r.text))
 
 ```skills.r.text
-tidyverse (dplyr, ggplot2, tidyr) and Quarto.
+tidyverse (dplyr, ggplot2, tidyr), closeread, and Quarto.
 ```
 
 **R: button to the work** ([see it](http://127.0.0.1:8820/?show=skills.r.link))
@@ -753,7 +761,7 @@ Ithaca’s winters
 **R: second button** ([see it](http://127.0.0.1:8820/?show=skills.r.link-2))
 
 ```skills.r.link-2
-Video game movies
+Video game movie analysis
 ```
 
 **SQL: button, and the word the fish spell** ([see it](http://127.0.0.1:8820/?show=skills.sql))
@@ -789,7 +797,7 @@ DifferentialEquations.jl, GlobalSensitivity.jl, DataFrames.jl.
 **Julia: button to the work** ([see it](http://127.0.0.1:8820/?show=skills.julia.link))
 
 ```skills.julia.link
-Cell growth models at the Varner Lab
+Research at the Varner Lab
 ```
 
 **JavaScript: button, and the word the fish spell** ([see it](http://127.0.0.1:8820/?show=skills.javascript))
@@ -813,7 +821,7 @@ Ski conditions app
 **JavaScript: second button** ([see it](http://127.0.0.1:8820/?show=skills.javascript.link-2))
 
 ```skills.javascript.link-2
-Super Sailing
+Learn the Ropes
 ```
 
 **Genomics: button, and the word the fish spell** ([see it](http://127.0.0.1:8820/?show=skills.genomics))
@@ -843,7 +851,8 @@ Used for
 **Last line** ([see it](http://127.0.0.1:8820/?show=skills.also))
 
 ```skills.also
-Also Java, LaTeX, Tableau, Power BI, Excel, Git, Jupyter, RStudio, and VS Code.
+Also Java, LaTeX, Tableau, Power BI, Excel, PowerPoint, Git, Docker, Jupyter, RStudio, VS Code, Lighthouse, and Claude Code.
+Methods: linear regression, hypothesis testing, time-series smoothing, data cleaning, and data visualization.
 ```
 
 ## About
@@ -863,7 +872,7 @@ I’m from Ithaca, New York, and I’ve been sailing since I was eight, with sum
 **Second paragraph** ([see it](http://127.0.0.1:8820/?show=about.second))
 
 ```about.second
-At Cornell I major in information science with a concentration in data science and a minor in business. Outside class I teach sailing at the Merrill Sailing Center and coach adaptive skiing at Greek Peak.
+At Cornell I major in information science with a concentration in data science and a minor in business. Outside class I’ve taught sailing at the Merrill Sailing Center and coached adaptive skiing at Greek Peak.
 ```
 
 ### Education
@@ -908,7 +917,7 @@ Data and computing courses
 **First course list** ([see it](http://127.0.0.1:8820/?show=education.text-2))
 
 ```education.text-2
-Object-Oriented Programming and Data Structures, Introduction to Data Science, Data Science Consulting, Linear Algebra, Intro Stats for Data Science
+Object-Oriented Programming and Data Structures, Intro to Data Science, Data Science Consulting, Linear Algebra, Data Communication, Intro Stats for Data Science
 ```
 
 **Second heading** ([see it](http://127.0.0.1:8820/?show=education.heading-2))
@@ -1074,7 +1083,7 @@ Bar chart of total snowfall in Ithaca for 105 winters from 1895 to 2026. The ave
 **Live snowfall story** ([see it](http://127.0.0.1:8820/?show=winters.live))
 
 ```winters.live
-Is Ithaca losing its winters? Live story
+Is Ithaca Losing Its Winters? Live story
 ```
 
 **Airfare chart** ([see it](http://127.0.0.1:8820/?show=airfare.about))
@@ -1098,7 +1107,7 @@ Scatter plot of 57 video game films by release year and worldwide box office in 
 **Live movie report** ([see it](http://127.0.0.1:8820/?show=movies.live))
 
 ```movies.live
-Video game movies, live report
+Video Game Movie Analysis, live report
 ```
 
 **Ski app, weather screen** ([see it](http://127.0.0.1:8820/?show=ski.picture))
@@ -1116,13 +1125,13 @@ Trail status screen listing beginner trails with day, night, and surface columns
 **Sailing site, home page** ([see it](http://127.0.0.1:8820/?show=sailing.picture))
 
 ```sailing.picture
-Super Sailing home page with a navy header, a photo of a sailboat, and an introduction
+Learn the Ropes home page with a navy header, a photo of a sailboat, and an introduction
 ```
 
 **Sailing site, races page** ([see it](http://127.0.0.1:8820/?show=sailing.picture-2))
 
 ```sailing.picture-2
-Sailing races page from the Super Sailing site
+Famous races page from the Learn the Ropes site
 ```
 
 **Link that skips the bar** ([see it](http://127.0.0.1:8820/?show=bar.skip))
