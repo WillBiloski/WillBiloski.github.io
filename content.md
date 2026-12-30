@@ -906,7 +906,7 @@ I am from Ithaca, New York, currently majoring in Information Science with a con
 **Second paragraph** ([see it](http://127.0.0.1:8820/?show=about.second))
 
 ```about.second
-In my free time I love skiing, sailing, diving, and other outdoor activities. I have shared these passions with others through various teaching roles at Greek Peak and the Merrill Family Sailing Center.
+In my free time I love skiing, sailing, diving, and other outdoor activities. I have shared these passions with others through various teaching roles at Greek Peak and the Merrill Sailing Center. Sailing and diving also inspired the design of this site.
 ```
 
 ### Education
@@ -989,7 +989,7 @@ Contact
 **Message** ([see it](http://127.0.0.1:8820/?show=contact.text))
 
 ```contact.text
-You’ve reached the bottom. Write to me about data science internships for summer 2027, any of these projects, or sailing.
+I’m looking for data science internships for summer 2027. If you have a role in mind or a question about my work, please email me.
 ```
 
 **Email address, which also sets where the link writes to** ([see it](http://127.0.0.1:8820/?show=contact.email))
