@@ -301,7 +301,7 @@ What I did
 **Paragraph** ([see it](http://127.0.0.1:8820/?show=airfare.text))
 
 ```airfare.text
-I wrote the DuckDB SQL analysis of fares by quarter and charted the result in seaborn. Our team of four, with Anderson Ramirez, Cian Llerena, and Sophia Escalante, cleaned the data and built the regression models.
+I wrote the DuckDB SQL analysis of fares by quarter and charted the result in seaborn. My three teammates, Anderson Ramirez, Cian Llerena, and Sophia Escalante, wrote the regression models.
 ```
 
 **Tools** ([see it](http://127.0.0.1:8820/?show=airfare.tools))
